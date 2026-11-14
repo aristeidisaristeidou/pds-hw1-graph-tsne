@@ -1,0 +1,84 @@
+# PDS 2026, Homework 1 -- one binary per version, all in build/.
+#
+#   make              build every version that has sources in src/<version>/
+#   make seq          build/tsne_seq        (gcc)
+#   make pthreads     build/tsne_pthreads   (gcc -pthread)
+#   make openmp       build/tsne_openmp     (gcc -fopenmp)
+#   make cilk         build/tsne_cilk       (OpenCilk clang -fopencilk)
+#   make info         show the compilers and flags in use
+#   make clean
+#
+# Each binary is built from src/common/*.c + src/<version>/*.c + the starter's
+# reader (starter/data.c). The common files are compiled once per version, with
+# that version's compiler and flags.
+#
+# Override on the command line, e.g.:  make openmp OPT="-O0 -g"
+
+CC        := gcc
+CILK_HOME ?= /opt/opencilk-3.0.0
+CILKCC    := $(CILK_HOME)/bin/clang
+
+OPT  ?= -O3 -march=native
+WARN ?= -Wall -Wextra
+STD  ?= -std=gnu11
+
+MATIO_CFLAGS := $(shell pkg-config --cflags matio 2>/dev/null)
+MATIO_LIBS   := $(shell pkg-config --libs matio 2>/dev/null || echo -lmatio)
+
+CPPFLAGS := -Isrc/common -Istarter $(MATIO_CFLAGS)
+CFLAGS   := $(STD) $(OPT) $(WARN)
+LDLIBS   := $(MATIO_LIBS) -lm
+
+VERSIONS := seq pthreads openmp cilk
+
+CC_seq      := $(CC)
+CC_pthreads := $(CC)
+CC_openmp   := $(CC)
+CC_cilk     := $(CILKCC)
+
+FLAGS_seq      :=
+FLAGS_pthreads := -pthread
+FLAGS_openmp   := -fopenmp
+FLAGS_cilk     := -fopencilk
+
+# Shared by every version. Remove starter/data.c if you write your own reader.
+COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
+
+# Versions that have at least one source file: these are what `make` builds.
+READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
+
+.PHONY: all info clean $(VERSIONS)
+all: $(READY)
+ifeq ($(strip $(READY)),)
+	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
+endif
+
+define VERSION_RULES
+SRC_$(1) := $$(COMMON_SRC) $$(wildcard src/$(1)/*.c)
+OBJ_$(1) := $$(patsubst %.c,build/$(1)/%.o,$$(SRC_$(1)))
+
+$(1): $$(if $$(wildcard src/$(1)/*.c),build/tsne_$(1),nosrc-$(1))
+
+build/tsne_$(1): $$(OBJ_$(1))
+	$$(CC_$(1)) $$(FLAGS_$(1)) -o $$@ $$^ $$(LDLIBS)
+
+build/$(1)/%.o: %.c
+	@mkdir -p $$(@D)
+	$$(CC_$(1)) $$(CPPFLAGS) $$(CFLAGS) $$(FLAGS_$(1)) -MMD -MP -c -o $$@ $$<
+
+-include $$(OBJ_$(1):.o=.d)
+endef
+$(foreach v,$(VERSIONS),$(eval $(call VERSION_RULES,$(v))))
+
+nosrc-%:
+	@echo "No source files in src/$*/ yet."; false
+
+info:
+	@echo "gcc      : $$($(CC) --version | head -1)"
+	@echo "OpenCilk : $$($(CILKCC) --version 2>/dev/null | head -1 || echo 'not found at $(CILKCC)')"
+	@echo "CFLAGS   : $(CFLAGS)"
+	@echo "LDLIBS   : $(LDLIBS)"
+	@echo "ready    : $(if $(strip $(READY)),$(READY),none)"
+
+clean:
+	rm -rf build

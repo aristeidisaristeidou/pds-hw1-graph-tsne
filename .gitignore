@@ -1,2 +1,26 @@
 starter/readdata
 *.o
+
+# build output
+build/
+
+# editor / OS
+.vscode/
+*.swp
+
+# LaTeX intermediates
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+slides/*.aux
+slides/*.log
+slides/*.nav
+slides/*.snm
+slides/*.toc
+slides/*.out
+
+# Python
+__pycache__/
