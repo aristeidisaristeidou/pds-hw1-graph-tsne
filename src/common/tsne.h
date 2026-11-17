@@ -1,56 +1,55 @@
 /* tsne.h -- what all four versions (seq, pthreads, openmp, cilk) share.
  *
- * The graph W is in CSC form (see starter/data.h). W is symmetric, so we read
- * column i as row i: the neighbors of node i are W->row[k], with weights
- * W->val[k], for k in W->colptr[i] .. W->colptr[i+1]-1.
- *
- * Every array "of size nnz" below (cond, P) is in the same order as W->val:
- * entry k of row i, with j = W->row[k], holds the value for the pair (i, j).
+ * The work for ONE row is written once, as inline functions in kernels.h.
+ * A version writes only the loops: how the rows are shared among threads.
  */
 #ifndef TSNE_H
 #define TSNE_H
 #include <stdint.h>
-#include "data.h"
 
-/* ---- Phase 1: P from W ------------------------------------------------- */
+/* The graph, by rows. W is symmetric, so the columns of the file are also
+ * its rows. The neighbors of node i are idx[k], with weights val[k], for
+ * k in ptr[i] .. ptr[i+1]-1, sorted by idx. Indices are 32-bit: half the
+ * memory to move in the loops over the nonzeros.
+ *
+ * Every array "of size nnz" (cond, P) is in the same order as val: entry k
+ * of row i, with j = idx[k], holds the value for the pair (i, j).
+ * Dense 2 x n arrays (Y, Fattr) hold point i at [2*i], [2*i+1].            */
+typedef struct {
+  int64_t n, nnz;
+  int64_t *ptr;   /* n + 1 */
+  int32_t *idx;   /* nnz   */
+  double  *val;   /* nnz   */
+} csr_t;
 
-/* Written once per version, in src/<version>/pmatrix.c.
- *   beta : n,   the local scale of every node (0 where the row is uniform)
- *   P    : nnz, the symmetric p_ij, with the pattern of W; sums to 1        */
-void compute_P(const graph_t *W, double u, double *beta, double *P);
+/* ---- Phase 1: P from W (src/<version>/pmatrix.c) ----------------------- */
 
-/* The work for ONE row, the same in every version (src/common/prow.c).
- * A version only decides how the rows are shared among threads.            */
+/* Step 1, every row on its own:
+ *   beta : n,   the local scale (0 where the row is uniform)
+ *   cond : nnz, cond[k] = p_{j|i}
+ *   unif : n,   1/d_i where row i is uniform, 0 elsewhere                  */
+void compute_conditional(const csr_t *G, double u, double *beta, double *cond, double *unif);
 
-/* Row i: find beta_i and write p_{j|i} for its entries into cond.
- * Reads and writes only the entries of row i. Returns beta_i.              */
-double prow_conditional(const graph_t *W, int64_t i, double u, double *cond);
+/* Step 2: P[k] = (p_{j|i} + p_{i|j}) / (2n); P sums to 1. */
+void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P);
 
-/* Row i: P[k] = (p_{j|i} + p_{i|j}) / (2n). Reads cond of other rows, writes
- * only the entries of row i. Returns how many (j, i) were not found (0 for a
- * symmetric pattern).                                                      */
-int64_t prow_symmetrize(const graph_t *W, int64_t i, const double *cond, double *P);
+/* The bisection for one non-uniform row (src/common/bisect.c, compiled with
+ * -ffast-math so that the compiler uses a vector exp). w: the d weights of
+ * the row, wmax: their maximum, target: the entropy wanted. Writes the d
+ * probabilities p_{j|i} to c and returns beta.                             */
+double bisect_row(const double *w, int64_t d, double wmax, double target, double *c);
 
-/* Position of the entry (j, i) inside row j, by binary search; -1 if absent.
- * Needs the indices of every row sorted (check_graph verifies it).         */
-int64_t find_entry(const graph_t *W, int64_t j, int64_t i);
+/* ---- Phase 2: the attraction (src/<version>/attraction.c) -------------- */
 
-/* ---- Phase 2: the attraction (a sparse x dense product) ---------------- */
+/* Fattr : 2n,  F_i = sum_j p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j) */
+void compute_attraction(const csr_t *G, const double *P, const double *Y, double *Fattr);
 
-/* Dense 2 x n arrays (Y, Fattr) hold point i at [2*i], [2*i+1].            */
-
-/* Written once per version, in src/<version>/attraction.c.
- *   Fattr : 2n,  F_i = sum_j p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j)       */
-void compute_attraction(const graph_t *W, const double *P, const double *Y, double *Fattr);
-
-/* The work for ONE row (src/common/attraction_row.c): writes only F of i.  */
-void attraction_row(const graph_t *W, const double *P, const double *Y, int64_t i, double *F);
-
-/* ---- Checks (src/common/check.c) --------------------------------------- */
+/* ---- Checks and time (src/common/check.c) ------------------------------ */
 
 /* What the code assumes about W: indices in range and sorted inside every
- * row, no diagonal, positive weights. Prints the problem and exits.        */
-void check_graph(const graph_t *W);
+ * row, no diagonal, positive weights, symmetric. Prints the problem and
+ * exits. Not part of the timed computation.                                */
+void check_graph(const csr_t *G);
 
 /* max_k |a[k] - b[k]| */
 double max_abs_diff(const double *a, const double *b, int64_t len);
@@ -59,6 +58,9 @@ double max_abs_diff(const double *a, const double *b, int64_t len);
 double rel_max_err(const double *x, const double *ref, int64_t len);
 
 /* The sum of P (should be 1) and max |p_ij - p_ji| (should be 0). */
-void check_P(const graph_t *W, const double *P, double *sum, double *asym);
+void check_P(const csr_t *G, const double *P, double *sum, double *asym);
+
+/* Wall-clock time in seconds. */
+double now(void);
 
 #endif

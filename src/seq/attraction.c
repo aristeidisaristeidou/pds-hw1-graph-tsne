@@ -1,8 +1,8 @@
 /* attraction.c (sequential) -- phase 2: the attraction. See src/common/tsne.h. */
-#include "tsne.h"
+#include "kernels.h"
 
-void compute_attraction(const graph_t *W, const double *P, const double *Y, double *Fattr) {
+void compute_attraction(const csr_t *G, const double *P, const double *Y, double *Fattr) {
   /* Every row reads Y and writes only its own two entries of Fattr. */
-  for (int64_t i = 0; i < W->n; i++)
-    attraction_row(W, P, Y, i, Fattr);
+  for (int64_t i = 0; i < G->n; i++)
+    attraction_row(G, P, Y, i, Fattr);
 }

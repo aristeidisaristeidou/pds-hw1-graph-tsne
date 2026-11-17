@@ -41,6 +41,13 @@ FLAGS_pthreads := -pthread
 FLAGS_openmp   := -fopenmp
 FLAGS_cilk     := -fopencilk
 
+# Only src/common/bisect.c gets these: they let the compiler use a vector
+# exp/log (glibc's libmvec) in the bisection for beta.
+FAST_seq      := -ffast-math
+FAST_pthreads := -ffast-math
+FAST_openmp   := -ffast-math
+FAST_cilk     := -ffast-math -fveclib=libmvec
+
 # Shared by every version. Remove starter/data.c if you write your own reader.
 COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 
@@ -65,6 +72,8 @@ build/tsne_$(1): $$(OBJ_$(1))
 build/$(1)/%.o: %.c
 	@mkdir -p $$(@D)
 	$$(CC_$(1)) $$(CPPFLAGS) $$(CFLAGS) $$(FLAGS_$(1)) -MMD -MP -c -o $$@ $$<
+
+build/$(1)/src/common/bisect.o: CFLAGS += $$(FAST_$(1))
 
 -include $$(OBJ_$(1):.o=.d)
 endef
