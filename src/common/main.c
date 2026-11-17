@@ -1,14 +1,22 @@
 /* main.c -- the driver, the same for every version.
  *
  *   ./build/tsne_<version> data/<graph> [-t reps]
+ *                          [-tree fixed|adaptive] [-L levels] [-m points] [-D depth]
+ *                          [-theta angle]
  *
  * Reads the graph, the given state Y0 and the reference values, runs the
  * phases, and compares with the reference. With -t, every phase is run
  * `reps` times and the best time is printed; without it, no times.
+ *
+ *   -tree fixed    : grid of 2^L x 2^L leaves; a cell with at most m points
+ *                    is summed directly (m = 0: always down to the leaves)
+ *   -tree adaptive : leaves of at most m points, at most D levels
+ *   -theta         : instead of the theta of the data (0: the exact sum)
  */
 #include "tsne.h"
 #include "data.h"
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,14 +41,28 @@ static void *alloc(size_t count, size_t size) {
   } while (0)
 
 int main(int argc, char **argv) {
-  const char *base = NULL;
-  int reps = 1, show_times = 0;
+  const char *base = NULL, *tree = "fixed";
+  int reps = 1, show_times = 0, bad = 0;
+  int L = -1, m = -1, D = 16;
+  double theta = -1.0;
   for (int a = 1; a < argc; a++) {
-    if (strcmp(argv[a], "-t") == 0 && a + 1 < argc) { show_times = 1; reps = atoi(argv[++a]); }
-    else if (argv[a][0] != '-' && !base) base = argv[a];
-    else base = NULL, a = argc;
+    int has_value = a + 1 < argc;
+    if      (!strcmp(argv[a], "-t") && has_value)    { show_times = 1; reps = atoi(argv[++a]); }
+    else if (!strcmp(argv[a], "-tree") && has_value) tree = argv[++a];
+    else if (!strcmp(argv[a], "-L") && has_value)    L = atoi(argv[++a]);
+    else if (!strcmp(argv[a], "-m") && has_value)    m = atoi(argv[++a]);
+    else if (!strcmp(argv[a], "-D") && has_value)    D = atoi(argv[++a]);
+    else if (!strcmp(argv[a], "-theta") && has_value) theta = atof(argv[++a]);
+    else if (argv[a][0] != '-' && !base)             base = argv[a];
+    else bad = 1;
   }
-  if (!base || reps < 1) { fprintf(stderr, "usage: %s data/<graph> [-t reps]\n", argv[0]); return 1; }
+  int adaptive = !strcmp(tree, "adaptive");
+  if (!adaptive && strcmp(tree, "fixed")) bad = 1;
+  if (bad || !base || reps < 1 || L > 12 || D < 1 || D > 31) {
+    fprintf(stderr, "usage: %s data/<graph> [-t reps] [-tree fixed|adaptive] "
+                    "[-L levels (<= 12)] [-m points] [-D depth (<= 31)] [-theta angle]\n", argv[0]);
+    return 1;
+  }
 
   /* ---- Read (not timed) ---- */
   graph_t W; state_t S; ref_t R;
@@ -54,6 +76,7 @@ int main(int argc, char **argv) {
   free(W.row); W.row = NULL;
   check_graph(&G);
   const double *Y = S.Y0;
+  if (theta >= 0.0) S.theta = theta;
   printf("%s: n = %lld, nnz = %lld, u = %g, theta = %g\n", base,
          (long long)G.n, (long long)G.nnz, S.u, S.theta);
 
@@ -87,15 +110,57 @@ int main(int argc, char **argv) {
   printf("phase 2 (attraction)\n");
   printf("  max |F - F_ref| / max |F_ref| : %.3e\n", rel_max_err(Fattr, R.Fattr, 2 * G.n));
 
+  /* ---- Phases 3-5: the repulsion ---- */
+  /* Defaults from the sweeps on k49_norm_10NN and com-Amazon
+   * (results/timings/trees_seq_*.csv): cells of at most 16 points are summed
+   * directly, and the grid is the smallest with 4^L >= n/4. A finer grid does
+   * not speed up the walk, and its build and centers cost 4^L, not n. */
+  if (L < 0) { L = 1; while (L < 12 && ((int64_t)4 << (2 * L)) < G.n) L++; }
+  if (m < 0) m = 16;
+  double *Frep = alloc(2 * (size_t)G.n, sizeof *Frep);
+  double Z = 0.0, t_build, t_centers, t_walk;
+  int64_t cells;
+  if (adaptive) {
+    atree_t T = {0};
+    TIMED(t_build, atree_build(&T, Y, G.n, m, D));
+    TIMED(t_centers, atree_centers(&T));
+    TIMED(t_walk, atree_walk(&T, S.theta, Frep, &Z));
+    cells = T.nnode;
+    printf("phases 3-5 (repulsion): adaptive tree, m = %d, D = %d, %lld cells\n",
+           m, D, (long long)cells);
+    atree_free(&T);
+  } else {
+    ftree_t T = {0};
+    TIMED(t_build, ftree_build(&T, Y, G.n, L));
+    TIMED(t_centers, ftree_centers(&T));
+    TIMED(t_walk, ftree_walk(&T, S.theta, m, Frep, &Z));
+    cells = T.ncell;
+    printf("phases 3-5 (repulsion): fixed tree, L = %d (grid %d x %d), m = %d, %lld cells\n",
+           L, 1 << L, 1 << L, m, (long long)cells);
+    ftree_free(&T);
+  }
+  double err_F = rel_max_err(Frep, R.Frep, 2 * G.n);
+  double err_Z = fabs(Z - R.Z) / R.Z;
+  printf("  max |F - F_ref| / max |F_ref| : %.3e\n", err_F);
+  printf("  |Z - Z_ref| / Z_ref           : %.3e\n", err_Z);
+
   if (show_times) {
     printf("times, best of %d (ms)\n", reps);
     printf("  P: beta and p_j|i : %10.3f\n", 1e3 * t_cond);
     printf("  P: symmetrize     : %10.3f\n", 1e3 * t_sym);
     printf("  P: total          : %10.3f\n", 1e3 * (t_cond + t_sym));
     printf("  attraction        : %10.3f\n", 1e3 * t_attr);
+    printf("  tree: build       : %10.3f\n", 1e3 * t_build);
+    printf("  tree: centers     : %10.3f\n", 1e3 * t_centers);
+    printf("  tree: walk        : %10.3f\n", 1e3 * t_walk);
+    /* One line for the scripts: see scripts/sweep_trees.sh for the columns. */
+    printf("csv,%s,%lld,%lld,%s,%d,%d,%d,%lld,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4e,%.4e\n",
+           base, (long long)G.n, (long long)G.nnz, tree, adaptive ? 0 : L, m, adaptive ? D : 0,
+           (long long)cells, 1e3 * t_cond, 1e3 * t_sym, 1e3 * t_attr,
+           1e3 * t_build, 1e3 * t_centers, 1e3 * t_walk, err_F, err_Z);
   }
 
-  free(beta); free(unif); free(cond); free(P); free(Fattr);
+  free(beta); free(unif); free(cond); free(P); free(Fattr); free(Frep);
   free(G.idx); free_graph(&W); free(S.Y0); free(R.beta); free(R.Fattr); free(R.Frep);
   return 0;
 }
