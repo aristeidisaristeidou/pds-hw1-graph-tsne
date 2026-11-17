@@ -44,7 +44,13 @@ int main(int argc, char **argv) {
   printf("  sum(P) - 1              : %.3e\n", sum - 1.0);
   printf("  max |p_ij - p_ji|       : %.3e\n", asym);
 
-  free(beta); free(P);
+  /* ---- Phase 2: the attraction ---- */
+  double *Fattr = alloc(2 * (size_t)W.n, sizeof *Fattr);
+  compute_attraction(&W, P, S.Y0, Fattr);
+  printf("phase 2 (attraction)\n");
+  printf("  max |F - F_ref| / max |F_ref| : %.3e\n", rel_max_err(Fattr, R.Fattr, 2 * W.n));
+
+  free(beta); free(P); free(Fattr);
   free_graph(&W); free(S.Y0); free(R.beta); free(R.Fattr); free(R.Frep);
   return 0;
 }

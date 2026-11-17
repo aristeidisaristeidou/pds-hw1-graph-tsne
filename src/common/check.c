@@ -32,6 +32,13 @@ double max_abs_diff(const double *a, const double *b, int64_t len) {
   return m;
 }
 
+double rel_max_err(const double *x, const double *ref, int64_t len) {
+  double m = 0.0;
+  for (int64_t k = 0; k < len; k++)
+    if (fabs(ref[k]) > m) m = fabs(ref[k]);
+  return max_abs_diff(x, ref, len) / m;
+}
+
 void check_P(const graph_t *W, const double *P, double *sum, double *asym) {
   double s = 0.0, a = 0.0;
   for (int64_t i = 0; i < W->n; i++) {

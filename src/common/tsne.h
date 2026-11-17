@@ -35,6 +35,17 @@ int64_t prow_symmetrize(const graph_t *W, int64_t i, const double *cond, double 
  * Needs the indices of every row sorted (check_graph verifies it).         */
 int64_t find_entry(const graph_t *W, int64_t j, int64_t i);
 
+/* ---- Phase 2: the attraction (a sparse x dense product) ---------------- */
+
+/* Dense 2 x n arrays (Y, Fattr) hold point i at [2*i], [2*i+1].            */
+
+/* Written once per version, in src/<version>/attraction.c.
+ *   Fattr : 2n,  F_i = sum_j p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j)       */
+void compute_attraction(const graph_t *W, const double *P, const double *Y, double *Fattr);
+
+/* The work for ONE row (src/common/attraction_row.c): writes only F of i.  */
+void attraction_row(const graph_t *W, const double *P, const double *Y, int64_t i, double *F);
+
 /* ---- Checks (src/common/check.c) --------------------------------------- */
 
 /* What the code assumes about W: indices in range and sorted inside every
@@ -43,6 +54,9 @@ void check_graph(const graph_t *W);
 
 /* max_k |a[k] - b[k]| */
 double max_abs_diff(const double *a, const double *b, int64_t len);
+
+/* max_k |x[k] - ref[k]| / max_k |ref[k]|: the error measure of the statement */
+double rel_max_err(const double *x, const double *ref, int64_t len);
 
 /* The sum of P (should be 1) and max |p_ij - p_ji| (should be 0). */
 void check_P(const graph_t *W, const double *P, double *sum, double *asym);
