@@ -19,6 +19,8 @@ CILK_HOME ?= /opt/opencilk-3.0.0
 CILKCC    := $(CILK_HOME)/bin/clang
 
 OPT  ?= -O3 -march=native
+# Only for the `#pragma omp simd` lines (the exact O(n^2) sum): no threads.
+SIMD ?= -fopenmp-simd
 WARN ?= -Wall -Wextra
 STD  ?= -std=gnu11
 
@@ -26,7 +28,7 @@ MATIO_CFLAGS := $(shell pkg-config --cflags matio 2>/dev/null)
 MATIO_LIBS   := $(shell pkg-config --libs matio 2>/dev/null || echo -lmatio)
 
 CPPFLAGS := -Isrc/common -Istarter $(MATIO_CFLAGS)
-CFLAGS   := $(STD) $(OPT) $(WARN)
+CFLAGS   := $(STD) $(OPT) $(SIMD) $(WARN)
 LDLIBS   := $(MATIO_LIBS) -lm
 
 VERSIONS := seq pthreads openmp cilk

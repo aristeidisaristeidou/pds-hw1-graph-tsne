@@ -90,6 +90,24 @@ static inline void bh_add_points(bh_sum_t *s, double xi, double yi,
   s->fx += fx; s->fy += fy; s->z += z;
 }
 
+/* The exact sum for one point: against all n points, given as two arrays
+ * (x and y apart, so that the compiler can take 4 points at a time: the
+ * `omp simd` line allows it to reorder the three sums). The point itself is
+ * among them: it adds 0 to the force and exactly 1 to z, taken out here.   */
+static inline bh_sum_t direct_point(double xi, double yi,
+                                    const double *x, const double *y, int64_t n) {
+  double fx = 0.0, fy = 0.0, z = 0.0;
+  #pragma omp simd reduction(+:fx, fy, z)
+  for (int64_t k = 0; k < n; k++) {
+    double dx = xi - x[k], dy = yi - y[k];
+    double q = 1.0 / (1.0 + dx * dx + dy * dy);
+    z += q;
+    fx += q * q * dx;
+    fy += q * q * dy;
+  }
+  return (bh_sum_t){fx, fy, z - 1.0};
+}
+
 #define BH_STACK 128   /* at most 3 cells waiting per level, plus one */
 
 /* ---- The walk for one point: fixed-depth tree -------------------------- */

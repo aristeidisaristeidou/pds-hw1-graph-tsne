@@ -12,6 +12,9 @@
  *                    is summed directly (m = 0: always down to the leaves)
  *   -tree adaptive : leaves of at most m points, at most D levels
  *   -theta         : instead of the theta of the data (0: the exact sum)
+ *   -direct        : also the exact repulsion, O(n^2), and how far Barnes-Hut
+ *                    is from it
+ *   -o directory   : save beta, Fattr, Frep (raw doubles) and Z (text) there
  */
 #include "tsne.h"
 #include "data.h"
@@ -41,8 +44,8 @@ static void *alloc(size_t count, size_t size) {
   } while (0)
 
 int main(int argc, char **argv) {
-  const char *base = NULL, *tree = "fixed";
-  int reps = 1, show_times = 0, bad = 0;
+  const char *base = NULL, *tree = "fixed", *outdir = NULL;
+  int reps = 1, show_times = 0, bad = 0, direct = 0;
   int L = -1, m = -1, D = 16;
   double theta = -1.0;
   for (int a = 1; a < argc; a++) {
@@ -53,6 +56,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[a], "-m") && has_value)    m = atoi(argv[++a]);
     else if (!strcmp(argv[a], "-D") && has_value)    D = atoi(argv[++a]);
     else if (!strcmp(argv[a], "-theta") && has_value) theta = atof(argv[++a]);
+    else if (!strcmp(argv[a], "-o") && has_value)    outdir = argv[++a];
+    else if (!strcmp(argv[a], "-direct"))            direct = 1;
     else if (argv[a][0] != '-' && !base)             base = argv[a];
     else bad = 1;
   }
@@ -60,7 +65,8 @@ int main(int argc, char **argv) {
   if (!adaptive && strcmp(tree, "fixed")) bad = 1;
   if (bad || !base || reps < 1 || L > 12 || D < 1 || D > 31) {
     fprintf(stderr, "usage: %s data/<graph> [-t reps] [-tree fixed|adaptive] "
-                    "[-L levels (<= 12)] [-m points] [-D depth (<= 31)] [-theta angle]\n", argv[0]);
+                    "[-L levels (<= 12)] [-m points] [-D depth (<= 31)] [-theta angle] "
+                    "[-direct] [-o directory]\n", argv[0]);
     return 1;
   }
 
@@ -144,6 +150,34 @@ int main(int argc, char **argv) {
   printf("  max |F - F_ref| / max |F_ref| : %.3e\n", err_F);
   printf("  |Z - Z_ref| / Z_ref           : %.3e\n", err_Z);
 
+  /* ---- Step 4: the gradient ---- */
+  double *grad = alloc(2 * (size_t)G.n, sizeof *grad);
+  double t_grad;
+  TIMED(t_grad, compute_gradient(G.n, Fattr, Frep, grad));
+  double gmax = 0.0;
+  for (int64_t k = 0; k < 2 * G.n; k++) if (fabs(grad[k]) > gmax) gmax = fabs(grad[k]);
+  printf("gradient 4 (F_attr - F_rep)\n");
+  printf("  max |g|                       : %.6e\n", gmax);
+
+  /* ---- The exact repulsion, O(n^2), to compare with (only when asked) ---- */
+  double t_direct = 0.0;
+  if (direct) {
+    double *Fdir = alloc(2 * (size_t)G.n, sizeof *Fdir);
+    double Zdir = 0.0;
+    int reps_all = reps;
+    if (reps > 3) reps = 3;                 /* it is slow: at most 3 runs */
+    TIMED(t_direct, compute_repulsion_direct(Y, G.n, Fdir, &Zdir));
+    reps = reps_all;
+    printf("exact repulsion, O(n^2)\n");
+    printf("  exact against the reference   : F %.3e, Z %.3e\n",
+           rel_max_err(Fdir, R.Frep, 2 * G.n), fabs(Zdir - R.Z) / R.Z);
+    printf("  Barnes-Hut against the exact  : F %.3e, Z %.3e\n",
+           rel_max_err(Frep, Fdir, 2 * G.n), fabs(Z - Zdir) / Zdir);
+    free(Fdir);
+  }
+
+  if (outdir && save_outputs(outdir, base, G.n, beta, Fattr, Frep, Z)) return 1;
+
   if (show_times) {
     printf("times, best of %d (ms)\n", reps);
     printf("  P: beta and p_j|i : %10.3f\n", 1e3 * t_cond);
@@ -153,6 +187,10 @@ int main(int argc, char **argv) {
     printf("  tree: build       : %10.3f\n", 1e3 * t_build);
     printf("  tree: centers     : %10.3f\n", 1e3 * t_centers);
     printf("  tree: walk        : %10.3f\n", 1e3 * t_walk);
+    printf("  gradient          : %10.3f\n", 1e3 * t_grad);
+    if (direct)
+      printf("  exact, O(n^2)     : %10.3f   (%.1f times the tree's build + centers + walk)\n",
+             1e3 * t_direct, t_direct / (t_build + t_centers + t_walk));
     /* One line for the scripts: see scripts/sweep_trees.sh for the columns. */
     printf("csv,%s,%lld,%lld,%s,%d,%d,%d,%lld,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4e,%.4e\n",
            base, (long long)G.n, (long long)G.nnz, tree, adaptive ? 0 : L, m, adaptive ? D : 0,
@@ -160,7 +198,7 @@ int main(int argc, char **argv) {
            1e3 * t_build, 1e3 * t_centers, 1e3 * t_walk, err_F, err_Z);
   }
 
-  free(beta); free(unif); free(cond); free(P); free(Fattr); free(Frep);
+  free(beta); free(unif); free(cond); free(P); free(Fattr); free(Frep); free(grad);
   free(G.idx); free_graph(&W); free(S.Y0); free(R.beta); free(R.Fattr); free(R.Frep);
   return 0;
 }

@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Compare the saved results with the reference values.
+
+    python3 scripts/check_outputs.py [results/outputs] [other_directory]
+
+Reads <dir>/<graph>.{beta,Fattr,Frep}.bin (raw doubles) and <graph>.Z.txt for
+every graph found there, and data/<graph>-ref.mat. With a second directory,
+also prints how far its results are from those of the first (two versions of
+the code must agree).
+
+Errors, as in the statement: beta is max|x - ref|; Fattr and Frep are
+max|x - ref| / max|ref|; Z is |Z - Zref| / Zref.
+"""
+import glob
+import os
+import sys
+
+import h5py
+import numpy as np
+
+
+def load(directory, graph):
+    path = os.path.join(directory, graph)
+    return {
+        "beta": np.fromfile(path + ".beta.bin"),
+        "Fattr": np.fromfile(path + ".Fattr.bin").reshape(-1, 2),
+        "Frep": np.fromfile(path + ".Frep.bin").reshape(-1, 2),
+        "Z": float(open(path + ".Z.txt").read()),
+    }
+
+
+def load_ref(graph):
+    with h5py.File(f"data/{graph}-ref.mat", "r") as f:
+        ref = {"beta": f["beta"][:].ravel(), "Z": float(f["Z"][:].ravel()[0])}
+        for name in ("Fattr", "Frep"):
+            a = f[name][:]
+            ref[name] = a if a.shape[1] == 2 else a.T     # one row per point
+    return ref
+
+
+def errors(x, ref):
+    return (
+        np.abs(x["beta"] - ref["beta"]).max(),
+        np.abs(x["Fattr"] - ref["Fattr"]).max() / np.abs(ref["Fattr"]).max(),
+        np.abs(x["Frep"] - ref["Frep"]).max() / np.abs(ref["Frep"]).max(),
+        abs(x["Z"] - ref["Z"]) / ref["Z"],
+    )
+
+
+def main():
+    directory = sys.argv[1] if len(sys.argv) > 1 else "results/outputs"
+    other = sys.argv[2] if len(sys.argv) > 2 else None
+    graphs = sorted(os.path.basename(p)[: -len(".Z.txt")]
+                    for p in glob.glob(os.path.join(directory, "*.Z.txt")))
+    if not graphs:
+        sys.exit(f"no results in {directory}")
+    print(f"{'graph':16s} {'against':10s} {'beta':>10s} {'Fattr':>10s} {'Frep':>10s} {'Z':>10s}")
+    for graph in graphs:
+        x = load(directory, graph)
+        print(f"{graph:16s} {'reference':10s} " + " ".join(f"{e:10.2e}" for e in errors(x, load_ref(graph))))
+        if other:
+            print(f"{'':16s} {'other dir':10s} " + " ".join(f"{e:10.2e}" for e in errors(load(other, graph), x)))
+
+
+if __name__ == "__main__":
+    main()

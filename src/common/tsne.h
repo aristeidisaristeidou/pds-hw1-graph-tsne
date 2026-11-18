@@ -105,6 +105,21 @@ void atree_centers(atree_t *T);
 void atree_walk(const atree_t *T, double theta, double *Frep, double *Z);
 void atree_free(atree_t *T);
 
+/* ---- The exact repulsion, O(n^2) (src/<version>/direct.c) --------------
+ * Frep (2n, divided by Z) and Z, every pair of points one by one.          */
+void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *Z);
+
+/* ---- Step 4: the gradient (src/<version>/gradient.c) -------------------
+ * grad : 2n,  4 (Fattr - Frep)                                             */
+void compute_gradient(int64_t n, const double *Fattr, const double *Frep, double *grad);
+
+/* ---- Output (src/common/output.c) --------------------------------------
+ * Writes <dir>/<graph>.beta.bin (n doubles), .Fattr.bin and .Frep.bin (2n
+ * doubles each, point i at [2i], [2i+1]) and <graph>.Z.txt. Raw doubles as
+ * they are in memory. Returns 0 if all went well.                          */
+int save_outputs(const char *dir, const char *base, int64_t n, const double *beta,
+                 const double *Fattr, const double *Frep, double Z);
+
 /* ---- Checks and time (src/common/check.c) ------------------------------ */
 
 /* What the code assumes about W: indices in range and sorted inside every
