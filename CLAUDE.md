@@ -435,8 +435,8 @@ make seq | pthreads | openmp | cilk
 make info            # compilers και flags
 make openmp OPT="-O0 -g"          # build για debug
 ./build/tsne_seq data/k49_norm_10NN          # ορθότητα, χωρίς χρόνους
-./build/tsne_seq data/k49_norm_10NN -t 15    # και χρόνοι, καλύτερος από 15
-./build/tsne_seq data/k49_norm_10NN -tree fixed -L 7 -m 16      # m=0: χωρίς πρόωρη διακοπή
+./build/tsne_seq data/k49_norm_10NN -t 7     # χρόνοι: προθέρμανση + 7 ολόκληρες εκτελέσεις, διάμεσος
+./build/tsne_seq data/k49_norm_10NN -tree fixed -L 7 -m 16
 ./build/tsne_seq data/k49_norm_10NN -tree adaptive -m 16 -D 16
 ./build/tsne_seq data/k49_norm_10NN -theta 0   # ακριβές άθροισμα μέσω του δέντρου
 scripts/sweep_trees.sh com-Amazon 5          # σάρωση ρυθμίσεων → results/timings/
@@ -474,29 +474,42 @@ CILK_NWORKERS=4   ./build/tsne_cilk   data/k49_norm_10NN
   ρολόι (σειριακά, εκτός χρονομέτρησης).
 - `src/common/main.c`: ο driver, ίδιος για όλες τις εκδόσεις. Μετατρέπει το
   γράφημα σε `csr_t` μετά το διάβασμα (εκτός χρονομέτρησης).
-- `src/common/bh.h`: Barnes–Hut για ένα σημείο, `static inline`: τετράγωνο που
-  περικλείει τα σημεία, κλειδί Morton, κριτήριο (`open2[l] = r²/θ²`, δεκτό αν
-  `d² > open2`), `bh_add_cell`, `bh_add_points`, και το walk ενός σημείου για
-  κάθε δέντρο (`ftree_point`, `atree_point`) με στοίβα κελιών προς άνοιγμα. Το
-  ίδιο το σημείο αθροίζεται μαζί με το φύλλο του και μετά αφαιρείται 1 από το z.
+- `src/common/bh.h`: Barnes–Hut για ένα σημείο, `static inline`, με AVX2
+  (`immintrin.h`· `#error` αν δεν υπάρχει AVX2): τετράγωνο που περικλείει τα
+  σημεία, κλειδί Morton, κριτήριο (`open2[l] = r²/θ²`, δεκτό αν `d² > open2`),
+  `merge_children`, `center_of_points`, `bh_add_points4` (4 σημεία μαζί, μάσκα
+  για τα τελευταία), `bh_point` (το walk ενός σημείου: στοίβα από quads, τα 4
+  παιδιά ελέγχονται μαζί), `direct_pairs_row` (ακριβές, κάθε ζεύγος μία φορά).
+  Το ίδιο το σημείο αθροίζεται μαζί με το φύλλο του και αφαιρείται 1 από το z.
+- **Αποθήκευση δέντρου (κοινή):** `bhquad_t` = τα 4 παιδιά ενός κελιού (128
+  bytes: `cx[4], cy[4], count[4], start[4], next[4], level`)· `bhtree_t` = ό,τι
+  χρειάζεται το walk (quads, `xs`/`ys` ταξινομημένα με 4 μηδενικά στο τέλος,
+  `perm`, `root_leaf`, τετράγωνο). `next[c] = -1`: άθροισμα σημείων. (Το όνομα
+  `quad_t` υπάρχει ήδη στο `sys/types.h`.)
 - `src/<έκδοση>/pmatrix.c`: `compute_conditional` και `symmetrize`.
 - `src/<έκδοση>/attraction.c`: `compute_attraction`.
-- `src/seq/tree_fixed.c`: `ftree_build` (counting sort ανά φύλλο),
-  `ftree_centers` (φύλλα, μετά άθροισμα 4 παιδιών ανά επίπεδο), `ftree_walk`.
-  Όλα τα επίπεδα σε έναν πίνακα: παιδιά του κελιού g τα 4g+1 … 4g+4.
+- `src/seq/tree_fixed.c`: `ftree_build` (counting sort ανά φύλλο· το φύλλο c
+  είναι το παιδί c%4 του quad `level_start(L−1) + c/4`), `ftree_centers` (φύλλα
+  από τα σημεία τους, μετά κάθε επίπεδο από τα παιδιά του, από κάτω προς τα
+  πάνω). Quad g = τα παιδιά 4g+1 … 4g+4 του κελιού g· `next[c] = h` αν το παιδί
+  h έχει πάνω από m σημεία.
 - `src/seq/tree_adaptive.c`: `atree_build` (radix sort κλειδιών Morton, μετά
-  κόμβοι επίπεδο προς επίπεδο με δυαδική αναζήτηση των ορίων),
-  `atree_centers` (ένας βρόχος από το τέλος), `atree_walk`.
-- `src/seq/direct.c`: το ακριβές O(n²) (`direct_point` στο `bh.h`, με
-  `#pragma omp simd`· γι' αυτό όλα χτίζονται με `-fopenmp-simd`).
+  quads επίπεδο προς επίπεδο με δυαδική αναζήτηση των ορίων· ο πίνακας των quads
+  είναι και η ουρά), `atree_centers` (ένας βρόχος από το τέλος).
+- `src/seq/walk.c`: `bh_walk`, κοινό και για τα δύο δέντρα.
+- `src/seq/direct.c`: το ακριβές O(n²), κάθε ζεύγος μία φορά (`#pragma omp simd`·
+  γι' αυτό όλα χτίζονται με `-fopenmp-simd`).
 - `src/seq/gradient.c`: `compute_gradient`, `4(F_attr − F_rep)`.
 - `src/common/output.c`: `save_outputs` → `<dir>/<γράφημα>.{beta,Fattr,Frep}.bin`
   (σκέτα doubles) και `.Z.txt`. `scripts/check_outputs.py [dir] [άλλο dir]`
   συγκρίνει με το ref και μεταξύ δύο φακέλων.
 - Τα δέντρα υπάρχουν μόνο στο `src/seq/`· ο κοινός driver καλεί και τα δύο, άρα
   οι παράλληλες εκδόσεις δεν χτίζονται ακόμα.
-- Το πρώτο build δεσμεύει μνήμη, τα επόμενα την ξαναχρησιμοποιούν· ο «καλύτερος
-  χρόνος» μετρά την επαναχρησιμοποίηση (να δηλωθεί στο report).
+- **Χρονομέτρηση (από 2026-11-18):** μία εκτέλεση προθέρμανσης (δεσμεύει και
+  αγγίζει τη μνήμη), μετά R ολόκληρες εκτελέσεις, διάμεσος και ελάχιστο ανά φάση.
+  Οι μικρές φάσεις βγαίνουν πιο αργές απ' ό,τι με το παλιό «R φορές η ίδια φάση
+  στη σειρά» (`com-Amazon`: συμμετρικοποίηση 4,0 → 5,4 ms, έλξη 4,5 → 7,3 ms),
+  γιατί δεν βρίσκουν πια τα δεδομένα τους στην cache. Να δηλωθεί στο report.
 
 Για την παράλληλη `symmetrize`: ο μετρητής `cursor[j]` απαιτεί οι γραμμές i να
 περνούν με αύξουσα σειρά. Κάθε thread με συνεχόμενο μπλοκ γραμμών χρειάζεται

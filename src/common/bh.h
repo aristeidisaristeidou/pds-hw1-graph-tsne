@@ -1,13 +1,20 @@
 /* bh.h -- Barnes-Hut: the work for ONE point, the same in every version and
- * (as far as possible) in both trees. static inline, like kernels.h.
+ * for both trees, plus the helpers both trees use to build. static inline,
+ * like kernels.h. See tsne.h for the layout of the tree (quads).
  *
- * Both trees keep the points sorted in Morton (Z) order, in Ys, so that the
- * points of any cell are consecutive: start .. start+count-1.
+ * The walk tests the four children of a cell at once with AVX2 instructions
+ * (_mm256_*: 4 doubles in one register). Measured: twice as fast as testing
+ * them one by one, sequentially and with 16 threads.
  */
 #ifndef BH_H
 #define BH_H
 #include "tsne.h"
+#include <immintrin.h>
 #include <math.h>
+
+#ifndef __AVX2__
+#error "the walk needs AVX2: build with -march=native on an x86-64 CPU that has it"
+#endif
 
 /* What one point has collected: the unnormalized repulsion and its part of Z. */
 typedef struct { double fx, fy, z; } bh_sum_t;
@@ -64,129 +71,128 @@ static inline void open_distances(double side, double theta, int levels, double 
   }
 }
 
-/* ---- The two kinds of contribution ------------------------------------- */
-
-/* A far cell: its N points act as one at the center of mass, (dx, dy) away. */
-static inline void bh_add_cell(bh_sum_t *s, double dx, double dy, double d2, double N) {
-  double q = 1.0 / (1.0 + d2);
-  double Nq = N * q;
-  s->z += Nq;
-  s->fx += Nq * q * dx;
-  s->fy += Nq * q * dy;
-}
-
-/* The points lo .. hi-1 of Ys, one by one. If the point itself is among
- * them it adds 0 to the force and exactly 1 to z: the caller takes it out. */
-static inline void bh_add_points(bh_sum_t *s, double xi, double yi,
-                                 const double *Ys, int64_t lo, int64_t hi) {
-  double fx = 0.0, fy = 0.0, z = 0.0;
-  for (int64_t k = lo; k < hi; k++) {
-    double dx = xi - Ys[2 * k], dy = yi - Ys[2 * k + 1];
-    double q = 1.0 / (1.0 + dx * dx + dy * dy);
-    z += q;
-    fx += q * q * dx;
-    fy += q * q * dy;
+/* The center of mass of a cell from its four children (all in quad Q). */
+static inline void merge_children(const bhquad_t *Q, int32_t *count, double *cx, double *cy) {
+  int32_t c = Q->count[0] + Q->count[1] + Q->count[2] + Q->count[3];
+  double sx = 0.0, sy = 0.0;
+  for (int k = 0; k < 4; k++) {
+    sx += (double)Q->count[k] * Q->cx[k];
+    sy += (double)Q->count[k] * Q->cy[k];
   }
-  s->fx += fx; s->fy += fy; s->z += z;
+  *count = c;
+  *cx = c > 0 ? sx / (double)c : 0.0;
+  *cy = c > 0 ? sy / (double)c : 0.0;
 }
 
-/* The exact sum for one point: against all n points, given as two arrays
- * (x and y apart, so that the compiler can take 4 points at a time: the
- * `omp simd` line allows it to reorder the three sums). The point itself is
- * among them: it adds 0 to the force and exactly 1 to z, taken out here.   */
-static inline bh_sum_t direct_point(double xi, double yi,
-                                    const double *x, const double *y, int64_t n) {
-  double fx = 0.0, fy = 0.0, z = 0.0;
+/* The center of mass of the points lo .. lo+count-1. */
+static inline void center_of_points(const double *xs, const double *ys, int64_t lo,
+                                    int64_t count, double *cx, double *cy) {
+  double sx = 0.0, sy = 0.0;
+  for (int64_t p = lo; p < lo + count; p++) { sx += xs[p]; sy += ys[p]; }
+  *cx = count > 0 ? sx / (double)count : 0.0;
+  *cy = count > 0 ? sy / (double)count : 0.0;
+}
+
+/* ---- The walk for one point -------------------------------------------- */
+
+#define BH_STACK 128   /* quads waiting: at most 3 per level, plus 4 */
+
+/* All-ones in the first r lanes (r = 0..4): TAIL + 4 - r. */
+static const int64_t BH_TAIL[8] = {-1, -1, -1, -1, 0, 0, 0, 0};
+
+/* The points st .. st+cnt-1, four at a time: every lane takes one point.
+ * Reads up to 3 points past the end (xs, ys have 4 zeros after the last
+ * point); the mask makes them add nothing. */
+static inline void bh_add_points4(__m256d *fx, __m256d *fy, __m256d *z,
+                                  __m256d xi, __m256d yi,
+                                  const double *xs, const double *ys, int64_t st, int64_t cnt) {
+  const __m256d one = _mm256_set1_pd(1.0);
+  for (int64_t k = st; k < st + cnt; k += 4) {
+    __m256d dx = _mm256_sub_pd(xi, _mm256_loadu_pd(xs + k));
+    __m256d dy = _mm256_sub_pd(yi, _mm256_loadu_pd(ys + k));
+    __m256d d2 = _mm256_add_pd(_mm256_mul_pd(dx, dx), _mm256_mul_pd(dy, dy));
+    __m256d q = _mm256_div_pd(one, _mm256_add_pd(one, d2));   /* (1 + d^2)^-1 */
+    int64_t left = st + cnt - k;
+    if (left < 4)
+      q = _mm256_and_pd(q, _mm256_castsi256_pd(
+                               _mm256_loadu_si256((const __m256i *)(BH_TAIL + 4 - left))));
+    __m256d q2 = _mm256_mul_pd(q, q);
+    *z = _mm256_add_pd(*z, q);
+    *fx = _mm256_add_pd(*fx, _mm256_mul_pd(q2, dx));
+    *fy = _mm256_add_pd(*fy, _mm256_mul_pd(q2, dy));
+  }
+}
+
+static inline double bh_hsum(__m256d v) {
+  double t[4];
+  _mm256_storeu_pd(t, v);
+  return (t[0] + t[1]) + (t[2] + t[3]);
+}
+
+/* Point i (in sorted order). Each lane of fx, fy, z gathers its own partial
+ * sums; they are added together at the end. */
+static inline bh_sum_t bh_point(const bhtree_t *B, const double *open2, int64_t i) {
+  const __m256d xi = _mm256_set1_pd(B->xs[i]), yi = _mm256_set1_pd(B->ys[i]);
+  const __m256d one = _mm256_set1_pd(1.0), zero = _mm256_setzero_pd();
+  __m256d fx = zero, fy = zero, z = zero;
+
+  if (B->root_leaf) {
+    bh_add_points4(&fx, &fy, &z, xi, yi, B->xs, B->ys, 0, B->n);
+  } else {
+    int32_t stack[BH_STACK];     /* quads to visit */
+    int top = 0;
+    stack[top++] = 0;
+    while (top > 0) {
+      const bhquad_t *Q = &B->quad[stack[--top]];
+      /* The four children at once: distance to each center of mass. */
+      __m256d dx = _mm256_sub_pd(xi, _mm256_load_pd(Q->cx));
+      __m256d dy = _mm256_sub_pd(yi, _mm256_load_pd(Q->cy));
+      __m256d d2 = _mm256_add_pd(_mm256_mul_pd(dx, dx), _mm256_mul_pd(dy, dy));
+      __m256d N = _mm256_cvtepi32_pd(_mm_load_si128((const __m128i *)Q->count));
+      /* far: all ones in the lanes whose child is far enough */
+      __m256d far = _mm256_cmp_pd(d2, _mm256_set1_pd(open2[Q->level]), _CMP_GT_OQ);
+      /* The far children act as one body each: N (1+d^2)^-1 to z and
+       * N (1+d^2)^-2 (y_i - y_cell) to the force; the others add 0. */
+      __m256d q = _mm256_div_pd(one, _mm256_add_pd(one, d2));
+      __m256d Nq = _mm256_mul_pd(_mm256_and_pd(N, far), q);
+      __m256d f = _mm256_mul_pd(Nq, q);
+      z = _mm256_add_pd(z, Nq);
+      fx = _mm256_add_pd(fx, _mm256_mul_pd(f, dx));
+      fy = _mm256_add_pd(fy, _mm256_mul_pd(f, dy));
+      /* The near, non-empty children: one bit each in `near`. */
+      int near = _mm256_movemask_pd(_mm256_andnot_pd(far, _mm256_cmp_pd(N, zero, _CMP_GT_OQ)));
+      while (near) {
+        int c = __builtin_ctz(near);             /* the lowest bit set */
+        near &= near - 1;
+        if (Q->next[c] >= 0) stack[top++] = Q->next[c];          /* open it */
+        else bh_add_points4(&fx, &fy, &z, xi, yi, B->xs, B->ys,   /* direct  */
+                            Q->start[c], Q->count[c]);
+      }
+    }
+  }
+  /* The point itself was summed once, in its own leaf: it added 0 to the
+   * force and exactly 1 to z. */
+  return (bh_sum_t){bh_hsum(fx), bh_hsum(fy), bh_hsum(z) - 1.0};
+}
+
+/* ---- The exact sum: point i against the points k > i ------------------- *
+ * Every pair once: returns what i gets from the points after it, and gives
+ * each of them the opposite force (gx[k], gy[k] -= ...). z counts every pair
+ * once; Z is twice the sum over i. Coordinates in two arrays, so that the
+ * compiler can take 4 points at a time (`omp simd` allows the reordering).  */
+static inline bh_sum_t direct_pairs_row(int64_t i, const double *x, const double *y,
+                                        int64_t n, double *gx, double *gy) {
+  double xi = x[i], yi = y[i], fx = 0.0, fy = 0.0, z = 0.0;
   #pragma omp simd reduction(+:fx, fy, z)
-  for (int64_t k = 0; k < n; k++) {
+  for (int64_t k = i + 1; k < n; k++) {
     double dx = xi - x[k], dy = yi - y[k];
     double q = 1.0 / (1.0 + dx * dx + dy * dy);
+    double ax = q * q * dx, ay = q * q * dy;
     z += q;
-    fx += q * q * dx;
-    fy += q * q * dy;
+    fx += ax; fy += ay;
+    gx[k] -= ax; gy[k] -= ay;
   }
-  return (bh_sum_t){fx, fy, z - 1.0};
-}
-
-#define BH_STACK 128   /* at most 3 cells waiting per level, plus one */
-
-/* ---- The walk for one point: fixed-depth tree -------------------------- */
-
-/* Point i (in sorted order). m: a cell with at most m points is summed
- * directly instead of being opened (m = 0: always go down to the leaves). */
-static inline bh_sum_t ftree_point(const ftree_t *T, const double *open2, int m, int64_t i) {
-  const cell_t *cell = T->cell;
-  const double *Ys = T->Ys;
-  double xi = Ys[2 * i], yi = Ys[2 * i + 1];
-  bh_sum_t s = {0.0, 0.0, 0.0};
-
-  if (T->L == 0 || cell[0].count <= m) {            /* the root is a leaf */
-    bh_add_points(&s, xi, yi, Ys, 0, T->n);
-    s.z -= 1.0;
-    return s;
-  }
-  int32_t cells[BH_STACK];       /* cells to open ...   */
-  int levels[BH_STACK];          /* ... and their level */
-  int top = 0;
-  cells[top] = 0; levels[top] = 0; top++;
-
-  while (top > 0) {
-    top--;
-    int32_t first = 4 * cells[top] + 1;   /* its four children, side by side */
-    int lc = levels[top] + 1;
-    for (int q = 0; q < 4; q++) {
-      const cell_t *C = &cell[first + q];
-      if (C->count == 0) continue;
-      double dx = xi - C->cx, dy = yi - C->cy;
-      double d2 = dx * dx + dy * dy;
-      if (d2 > open2[lc]) {                          /* far: one body       */
-        bh_add_cell(&s, dx, dy, d2, (double)C->count);
-      } else if (lc == T->L || C->count <= m) {      /* near, a leaf: direct */
-        bh_add_points(&s, xi, yi, Ys, C->start, C->start + C->count);
-        if (C->start <= i && i < C->start + C->count) s.z -= 1.0;
-      } else {                                       /* near: open it later  */
-        cells[top] = first + q; levels[top] = lc; top++;
-      }
-    }
-  }
-  return s;
-}
-
-/* ---- The walk for one point: adaptive tree ----------------------------- */
-
-static inline bh_sum_t atree_point(const atree_t *T, const double *open2, int64_t i) {
-  const node_t *node = T->node;
-  const double *Ys = T->Ys;
-  double xi = Ys[2 * i], yi = Ys[2 * i + 1];
-  bh_sum_t s = {0.0, 0.0, 0.0};
-
-  if (node[0].child < 0) {                           /* the root is a leaf */
-    bh_add_points(&s, xi, yi, Ys, 0, T->n);
-    s.z -= 1.0;
-    return s;
-  }
-  int32_t nodes[BH_STACK];       /* nodes to open */
-  int top = 0;
-  nodes[top++] = 0;
-
-  while (top > 0) {
-    int32_t first = node[nodes[--top]].child;        /* its four children */
-    for (int q = 0; q < 4; q++) {
-      const node_t *C = &node[first + q];
-      if (C->count == 0) continue;
-      double dx = xi - C->cx, dy = yi - C->cy;
-      double d2 = dx * dx + dy * dy;
-      if (d2 > open2[C->level]) {
-        bh_add_cell(&s, dx, dy, d2, (double)C->count);
-      } else if (C->child < 0) {
-        bh_add_points(&s, xi, yi, Ys, C->start, C->start + C->count);
-        if (C->start <= i && i < C->start + C->count) s.z -= 1.0;
-      } else {
-        nodes[top++] = first + q;
-      }
-    }
-  }
-  return s;
+  return (bh_sum_t){fx, fy, z};
 }
 
 #endif

@@ -1,6 +1,5 @@
-/* tree_adaptive.c (sequential) -- phases 3-5 with an adaptive quadtree.
- * See src/common/tsne.h for the layout and src/common/bh.h for the walk of
- * one point. */
+/* tree_adaptive.c (sequential) -- phases 3-4 with an adaptive quadtree.
+ * See src/common/tsne.h for the layout (quads) and src/common/bh.h. */
 #include "bh.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +9,7 @@
 #define RADIX      (1 << RADIX_BITS)
 
 static void *xmalloc(size_t bytes) {
-  void *p = malloc(bytes);
+  void *p = aligned_alloc(64, (bytes + 63) / 64 * 64);
   if (!p) { fprintf(stderr, "tree_adaptive: out of memory\n"); exit(1); }
   return p;
 }
@@ -51,108 +50,101 @@ static int32_t first_with_digit(const uint64_t *key, int32_t lo, int32_t hi, int
   return lo;
 }
 
+/* A new quad: the four children of the cell of level `level` - 1 that holds
+ * the points lo .. lo+count-1, split by the next two bits of the key. */
+static void new_quad(atree_t *T, int32_t lo, int32_t count, int level) {
+  bhtree_t *B = &T->bh;
+  if (B->nquad == T->capacity) {
+    T->capacity *= 2;
+    bhquad_t *q = xmalloc((size_t)T->capacity * sizeof *q);
+    memcpy(q, B->quad, (size_t)B->nquad * sizeof *q);
+    free(B->quad);
+    B->quad = q;
+  }
+  bhquad_t *Q = &B->quad[B->nquad++];
+  int shift = 2 * (T->D - level);
+  int32_t cut[5];
+  cut[0] = lo; cut[4] = lo + count;
+  for (int q = 1; q < 4; q++) cut[q] = first_with_digit(T->key, cut[q - 1], cut[4], shift, (uint64_t)q);
+  Q->level = level;
+  for (int c = 0; c < 4; c++) {
+    Q->start[c] = cut[c];
+    Q->count[c] = cut[c + 1] - cut[c];
+  }
+}
+
 /* Phase 3: sort the points by their Morton key at the deepest level D, then
- * lay out the nodes level by level: the node array is also the queue. */
+ * create the quads level by level: the quad array is also the queue. */
 void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
-  if (!T->Ys) {
-    T->Ys = xmalloc(2 * (size_t)n * sizeof *T->Ys);
+  bhtree_t *B = &T->bh;
+  if (!B->xs) {
+    B->xs = xmalloc((size_t)(n + 4) * sizeof *B->xs);
+    B->ys = xmalloc((size_t)(n + 4) * sizeof *B->ys);
     for (int b = 0; b < 2; b++) {
       T->kbuf[b] = xmalloc((size_t)n * sizeof *T->kbuf[b]);
       T->ibuf[b] = xmalloc((size_t)n * sizeof *T->ibuf[b]);
     }
     T->capacity = 1024;
-    T->node = xmalloc((size_t)T->capacity * sizeof *T->node);
+    B->quad = xmalloc((size_t)T->capacity * sizeof *B->quad);
   }
-  T->n = n; T->m = m; T->D = D;
-  bounding_square(Y, n, &T->x0, &T->y0, &T->side);
+  B->n = n; B->levels = D; B->root_leaf = (n <= m);
+  T->m = m; T->D = D;
+  bounding_square(Y, n, &B->x0, &B->y0, &B->side);
 
   /* 1. Keys, sort, and the points in sorted order. */
   int64_t gmax = ((int64_t)1 << D) - 1;
-  double scale = (double)(gmax + 1) / T->side;
+  double scale = (double)(gmax + 1) / B->side;
   for (int64_t i = 0; i < n; i++) {
-    T->kbuf[0][i] = morton_key(Y[2 * i], Y[2 * i + 1], T->x0, T->y0, scale, gmax);
+    T->kbuf[0][i] = morton_key(Y[2 * i], Y[2 * i + 1], B->x0, B->y0, scale, gmax);
     T->ibuf[0][i] = (int32_t)i;
   }
   int which = radix_sort(T->kbuf, T->ibuf, n, 2 * D);
   T->key = T->kbuf[which];
-  T->perm = T->ibuf[which];
+  B->perm = T->ibuf[which];
   for (int64_t p = 0; p < n; p++) {
-    int64_t i = T->perm[p];
-    T->Ys[2 * p] = Y[2 * i];
-    T->Ys[2 * p + 1] = Y[2 * i + 1];
+    int64_t i = B->perm[p];
+    B->xs[p] = Y[2 * i];
+    B->ys[p] = Y[2 * i + 1];
   }
+  for (int k = 0; k < 4; k++) B->xs[n + k] = B->ys[n + k] = 0.0;
 
-  /* 2. The nodes. A node with more than m points, above level D, gets four
-   * children at the end of the array; its points are split among them by
-   * the next two bits of the key. */
-  T->node[0] = (node_t){0.0, 0.0, 0, (int32_t)n, -1, 0};
-  T->nnode = 1;
-  for (int64_t v = 0; v < T->nnode; v++) {
-    if (T->node[v].count <= m || T->node[v].level == D) continue;      /* a leaf */
-    if (T->nnode + 4 > T->capacity) {
-      T->capacity *= 2;
-      T->node = realloc(T->node, (size_t)T->capacity * sizeof *T->node);
-      if (!T->node) { fprintf(stderr, "tree_adaptive: out of memory\n"); exit(1); }
-    }
-    node_t *N = &T->node[v];
-    int32_t lo = N->start, hi = N->start + N->count;
-    int shift = 2 * (D - N->level - 1);
-    int32_t cut[5];
-    cut[0] = lo; cut[4] = hi;
-    for (int q = 1; q < 4; q++) cut[q] = first_with_digit(T->key, cut[q - 1], hi, shift, (uint64_t)q);
-    N->child = (int32_t)T->nnode;
-    for (int q = 0; q < 4; q++)
-      T->node[T->nnode + q] = (node_t){0.0, 0.0, cut[q], cut[q + 1] - cut[q], -1, N->level + 1};
-    T->nnode += 4;
-  }
-}
-
-/* Phase 4: children come after their parent in the array, so one loop from
- * the end meets every child before its parent. cx, cy hold sums until the
- * last loop. */
-void atree_centers(atree_t *T) {
-  node_t *node = T->node;
-  for (int64_t v = T->nnode - 1; v >= 0; v--) {
-    double sx = 0.0, sy = 0.0;
-    if (node[v].child < 0) {
-      for (int64_t p = node[v].start; p < node[v].start + node[v].count; p++) {
-        sx += T->Ys[2 * p];
-        sy += T->Ys[2 * p + 1];
+  /* 2. The quads. A child with more than m points, above level D, gets a
+   * quad of its own at the end of the array. */
+  B->nquad = 0;
+  if (B->root_leaf) return;
+  new_quad(T, 0, (int32_t)n, 1);
+  for (int64_t k = 0; k < B->nquad; k++) {
+    for (int c = 0; c < 4; c++) {
+      bhquad_t *Q = &B->quad[k];               /* again: new_quad may move the array */
+      if (Q->count[c] > m && Q->level < D) {
+        Q->next[c] = (int32_t)B->nquad;
+        new_quad(T, Q->start[c], Q->count[c], Q->level + 1);
+      } else {
+        Q->next[c] = -1;
       }
-    } else {
-      const node_t *ch = &node[node[v].child];
-      sx = ch[0].cx + ch[1].cx + ch[2].cx + ch[3].cx;
-      sy = ch[0].cy + ch[1].cy + ch[2].cy + ch[3].cy;
-    }
-    node[v].cx = sx; node[v].cy = sy;
-  }
-  for (int64_t v = 0; v < T->nnode; v++) {
-    if (node[v].count > 0) {
-      node[v].cx /= (double)node[v].count;
-      node[v].cy /= (double)node[v].count;
     }
   }
 }
 
-/* Phase 5: every point on its own, in Morton order. */
-void atree_walk(const atree_t *T, double theta, double *Frep, double *Z) {
-  double open2[64];
-  open_distances(T->side, theta, T->D, open2);
-
-  double zsum = 0.0;
-  for (int64_t i = 0; i < T->n; i++) {
-    bh_sum_t s = atree_point(T, open2, i);
-    int64_t orig = T->perm[i];
-    Frep[2 * orig] = s.fx;
-    Frep[2 * orig + 1] = s.fy;
-    zsum += s.z;
+/* Phase 4: the children of a quad come after it, so one loop from the end
+ * meets every quad after the quads of its children. */
+void atree_centers(atree_t *T) {
+  bhtree_t *B = &T->bh;
+  for (int64_t k = B->nquad - 1; k >= 0; k--) {
+    bhquad_t *Q = &B->quad[k];
+    for (int c = 0; c < 4; c++) {
+      if (Q->next[c] < 0) {
+        center_of_points(B->xs, B->ys, Q->start[c], Q->count[c], &Q->cx[c], &Q->cy[c]);
+      } else {
+        int32_t cnt;
+        merge_children(&B->quad[Q->next[c]], &cnt, &Q->cx[c], &Q->cy[c]);
+      }
+    }
   }
-  for (int64_t k = 0; k < 2 * T->n; k++) Frep[k] /= zsum;
-  *Z = zsum;
 }
 
 void atree_free(atree_t *T) {
-  free(T->node); free(T->Ys);
+  free(T->bh.quad); free(T->bh.xs); free(T->bh.ys);
   for (int b = 0; b < 2; b++) { free(T->kbuf[b]); free(T->ibuf[b]); }
   *T = (atree_t){0};
 }

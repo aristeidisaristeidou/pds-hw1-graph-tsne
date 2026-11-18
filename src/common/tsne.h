@@ -46,67 +46,82 @@ void compute_attraction(const csr_t *G, const double *P, const double *Y, double
 
 /* ---- Phases 3-5: the repulsion, with a quadtree and Barnes-Hut ---------
  *
- * Two trees, to compare. Both sort the points in Morton order into Ys (point
- * p of Ys is the original point perm[p]), so the points of a cell are
- * consecutive: start .. start+count-1. Three phases each:
- *   build   : sort the points, lay out the cells            (phase 3)
- *   centers : the number of points and center of mass of every cell (phase 4)
- *   walk    : for every point, Frep (2n, original order, divided by Z) and Z
- *                                                            (phase 5)
+ * Two trees, to compare; both are stored the same way, so one walk serves
+ * both (src/<version>/walk.c, the work for one point in src/common/bh.h).
+ *
+ * Both sort the points in Morton order into xs, ys (point p is the original
+ * point perm[p]), so the points of any cell are consecutive:
+ * start .. start+count-1.
+ *
+ * The tree is an array of QUADS: a quad holds the four children of one cell,
+ * side by side, so that the walk tests all four with one AVX2 instruction.
+ * Quad 0 holds the children of the root. A child is either opened (next = the
+ * quad of its own children) or summed point by point (next = -1).
+ *
+ * Phases:  build   = sort the points, lay out the quads          (phase 3)
+ *          centers = count, center of mass and next of every child (phase 4)
+ *          walk    = Frep (2n, original order, divided by Z) and Z (phase 5)
  * A tree starts as all zeros ({0}); the first build allocates, later builds
- * reuse the memory (as the iterations of t-SNE would).
- * The walk of one point is in src/common/bh.h.                             */
+ * reuse the memory (as the iterations of t-SNE would).                     */
 
-/* Fixed depth: a full tree down to a 2^L x 2^L grid of leaves. Level l is a
- * dense array of 4^l cells in Morton order, and the levels follow each other
- * in one array: level l starts at (4^l - 1)/3, and the four children of
- * cell g are 4g+1 .. 4g+4.                                                 */
-typedef struct { double cx, cy; int32_t start, count; } cell_t;
 typedef struct {
-  int64_t n, ncell;
-  int L;
-  double x0, y0, side;
-  cell_t *cell;
-  double *Ys;          /* 2n */
-  int32_t *perm;       /* n  */
-  uint32_t *leaf_of;   /* n, work: the leaf of every point */
+  double cx[4], cy[4];   /* centers of mass of the four children            */
+  int32_t count[4];      /* their number of points (0: an empty child)      */
+  int32_t start[4];      /* their first point                               */
+  int32_t next[4];       /* the quad of a child's children; -1: sum directly */
+  int32_t level;         /* the level of the four children (root: 0)        */
+  int32_t pad[3];        /* 128 bytes: two cache lines                      */
+} bhquad_t;
+
+/* What the walk needs, whatever the tree. */
+typedef struct {
+  int64_t n;
+  int levels;            /* the deepest level a quad can have               */
+  int root_leaf;         /* the root is not split: sum all points directly  */
+  double x0, y0, side;   /* the bounding square                             */
+  bhquad_t *quad;
+  int64_t nquad;
+  double *xs, *ys;       /* n + 4: the points in Morton order, then 4 zeros */
+  int32_t *perm;         /* n                                               */
+} bhtree_t;
+
+/* Phase 5 (src/<version>/walk.c). */
+void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z);
+
+/* Fixed depth: a full tree down to a 2^L x 2^L grid of leaves (L >= 1).
+ * Cell g of the full tree (level l starts at (4^l - 1)/3, the children of g
+ * are 4g+1 .. 4g+4) has its children in quad g; so the quads are every cell
+ * above the leaves, level by level, each level in Morton order. A child with
+ * at most m points is summed directly instead of being opened.            */
+typedef struct {
+  bhtree_t bh;
+  int L, m;
+  uint32_t *leaf_of;     /* n, work: the leaf of every point */
 } ftree_t;
 
-void ftree_build(ftree_t *T, const double *Y, int64_t n, int L);
+void ftree_build(ftree_t *T, const double *Y, int64_t n, int L, int m);
 void ftree_centers(ftree_t *T);
-/* m: a cell with at most m points is summed directly, not opened (0: never) */
-void ftree_walk(const ftree_t *T, double theta, int m, double *Frep, double *Z);
 void ftree_free(ftree_t *T);
 
 /* Adaptive: a cell is split only while it holds more than m points and is
  * above level D (points at the same place can never be separated). Only the
- * cells that exist are stored; the four children of a node are side by side,
- * after their parent, so node 0 is the root.                               */
+ * cells that exist are stored. Quads are created level by level, so the
+ * children of a quad always come after it.                                 */
 typedef struct {
-  double cx, cy;
-  int32_t start, count;
-  int32_t child;       /* its first child; -1 for a leaf */
-  int32_t level;
-} node_t;
-typedef struct {
-  int64_t n, nnode, capacity;
+  bhtree_t bh;
   int m, D;
-  double x0, y0, side;
-  node_t *node;
-  double *Ys;          /* 2n */
-  int32_t *perm;       /* n: points at ibuf[0] or ibuf[1] */
-  uint64_t *kbuf[2];   /* n each, work: Morton keys (radix sort) */
-  int32_t *ibuf[2];    /* n each, work: the points, being sorted */
-  const uint64_t *key; /* n: the sorted keys */
+  int64_t capacity;      /* quads allocated */
+  uint64_t *kbuf[2];     /* n each, work: Morton keys (radix sort) */
+  int32_t *ibuf[2];      /* n each, work: the points, being sorted */
+  const uint64_t *key;   /* n: the sorted keys */
 } atree_t;
 
 void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D);
 void atree_centers(atree_t *T);
-void atree_walk(const atree_t *T, double theta, double *Frep, double *Z);
 void atree_free(atree_t *T);
 
 /* ---- The exact repulsion, O(n^2) (src/<version>/direct.c) --------------
- * Frep (2n, divided by Z) and Z, every pair of points one by one.          */
+ * Frep (2n, divided by Z) and Z, every pair of points once.                */
 void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *Z);
 
 /* ---- Step 4: the gradient (src/<version>/gradient.c) -------------------

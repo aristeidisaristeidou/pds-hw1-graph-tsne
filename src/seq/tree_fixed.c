@@ -1,109 +1,98 @@
-/* tree_fixed.c (sequential) -- phases 3-5 with a fixed-depth quadtree.
- * See src/common/tsne.h for the layout and src/common/bh.h for the walk of
- * one point. */
+/* tree_fixed.c (sequential) -- phases 3-4 with a fixed-depth quadtree.
+ * See src/common/tsne.h for the layout (quads) and src/common/bh.h. */
 #include "bh.h"
 #include <stdio.h>
 #include <stdlib.h>
 
 static void *xmalloc(size_t bytes) {
-  void *p = malloc(bytes);
+  void *p = aligned_alloc(64, (bytes + 63) / 64 * 64);
   if (!p) { fprintf(stderr, "tree_fixed: out of memory\n"); exit(1); }
   return p;
 }
 
-/* Phase 3: a counting sort of the points by leaf. */
-void ftree_build(ftree_t *T, const double *Y, int64_t n, int L) {
+/* The first quad of level l: the cells of level l, (4^l - 1)/3. */
+static inline int64_t level_start(int l) { return (((int64_t)1 << (2 * l)) - 1) / 3; }
+
+/* Phase 3: a counting sort of the points by leaf. Leaf c (its Morton number
+ * on the grid) is child c%4 of quad level_start(L-1) + c/4. */
+void ftree_build(ftree_t *T, const double *Y, int64_t n, int L, int m) {
+  bhtree_t *B = &T->bh;
   int64_t nleaf = (int64_t)1 << (2 * L);
-  if (!T->cell) {
-    T->ncell = (4 * nleaf - 1) / 3;
-    T->cell = xmalloc((size_t)T->ncell * sizeof *T->cell);
-    T->Ys = xmalloc(2 * (size_t)n * sizeof *T->Ys);
-    T->perm = xmalloc((size_t)n * sizeof *T->perm);
+  if (!B->quad) {
+    B->nquad = level_start(L);
+    B->quad = xmalloc((size_t)B->nquad * sizeof *B->quad);
+    B->xs = xmalloc((size_t)(n + 4) * sizeof *B->xs);
+    B->ys = xmalloc((size_t)(n + 4) * sizeof *B->ys);
+    B->perm = xmalloc((size_t)n * sizeof *B->perm);
     T->leaf_of = xmalloc((size_t)n * sizeof *T->leaf_of);
   }
-  T->n = n; T->L = L;
-  bounding_square(Y, n, &T->x0, &T->y0, &T->side);
+  B->n = n; B->levels = L; B->root_leaf = (n <= m);
+  T->L = L; T->m = m;
+  bounding_square(Y, n, &B->x0, &B->y0, &B->side);
 
-  cell_t *leaf = T->cell + (nleaf - 1) / 3;        /* the last level */
+  bhquad_t *last = B->quad + level_start(L - 1);   /* the quads holding the leaves */
   int64_t gmax = ((int64_t)1 << L) - 1;
-  double scale = (double)(gmax + 1) / T->side;
+  double scale = (double)(gmax + 1) / B->side;
 
   /* 1. The leaf of every point, and how many points every leaf gets. */
-  for (int64_t c = 0; c < nleaf; c++) leaf[c].count = 0;
+  for (int64_t g = 0; g < nleaf / 4; g++)
+    for (int c = 0; c < 4; c++) last[g].count[c] = 0;
   for (int64_t i = 0; i < n; i++) {
-    uint32_t c = (uint32_t)morton_key(Y[2 * i], Y[2 * i + 1], T->x0, T->y0, scale, gmax);
+    uint32_t c = (uint32_t)morton_key(Y[2 * i], Y[2 * i + 1], B->x0, B->y0, scale, gmax);
     T->leaf_of[i] = c;
-    leaf[c].count++;
+    last[c / 4].count[c % 4]++;
   }
-  /* 2. Where the points of every leaf start. */
+  /* 2. Where the points of every leaf start (leaves in Morton order). */
   int32_t pos = 0;
   for (int64_t c = 0; c < nleaf; c++) {
-    leaf[c].start = pos;
-    pos += leaf[c].count;
+    last[c / 4].start[c % 4] = pos;
+    pos += last[c / 4].count[c % 4];
   }
   /* 3. Every point to the next free place of its leaf (start moves along). */
   for (int64_t i = 0; i < n; i++) {
-    int32_t p = leaf[T->leaf_of[i]].start++;
-    T->Ys[2 * p] = Y[2 * i];
-    T->Ys[2 * p + 1] = Y[2 * i + 1];
-    T->perm[p] = (int32_t)i;
+    uint32_t c = T->leaf_of[i];
+    int32_t p = last[c / 4].start[c % 4]++;
+    B->xs[p] = Y[2 * i];
+    B->ys[p] = Y[2 * i + 1];
+    B->perm[p] = (int32_t)i;
   }
-  for (int64_t c = 0; c < nleaf; c++) leaf[c].start -= leaf[c].count;
+  for (int64_t c = 0; c < nleaf; c++) last[c / 4].start[c % 4] -= last[c / 4].count[c % 4];
+  for (int k = 0; k < 4; k++) B->xs[n + k] = B->ys[n + k] = 0.0;
 }
 
-/* Phase 4: the leaves sum their points; every other level sums its four
- * children, from the bottom up. cx, cy hold sums until the last loop. */
+/* Phase 4: the leaves from their points, then every level from its children,
+ * from the bottom up. Quad g holds the children 4g+1+c of cell g; the
+ * children of child h = 4g+1+c are in quad h. */
 void ftree_centers(ftree_t *T) {
-  cell_t *cell = T->cell;
-  int64_t nleaf = (int64_t)1 << (2 * T->L);
-  cell_t *leaf = cell + (nleaf - 1) / 3;
+  bhtree_t *B = &T->bh;
+  int L = T->L, m = T->m;
 
-  for (int64_t c = 0; c < nleaf; c++) {
-    double sx = 0.0, sy = 0.0;
-    for (int64_t p = leaf[c].start; p < leaf[c].start + leaf[c].count; p++) {
-      sx += T->Ys[2 * p];
-      sy += T->Ys[2 * p + 1];
+  int64_t first = level_start(L - 1), count = (int64_t)1 << (2 * (L - 1));
+  for (int64_t g = first; g < first + count; g++) {
+    bhquad_t *Q = &B->quad[g];
+    Q->level = L;
+    for (int c = 0; c < 4; c++) {
+      center_of_points(B->xs, B->ys, Q->start[c], Q->count[c], &Q->cx[c], &Q->cy[c]);
+      Q->next[c] = -1;                                   /* a leaf */
     }
-    leaf[c].cx = sx; leaf[c].cy = sy;
   }
-  for (int l = T->L - 1; l >= 0; l--) {
-    int64_t first = (((int64_t)1 << (2 * l)) - 1) / 3;
-    int64_t count = (int64_t)1 << (2 * l);
+  for (int l = L - 2; l >= 0; l--) {
+    first = level_start(l); count = (int64_t)1 << (2 * l);
     for (int64_t g = first; g < first + count; g++) {
-      const cell_t *ch = &cell[4 * g + 1];
-      cell[g].start = ch[0].start;
-      cell[g].count = ch[0].count + ch[1].count + ch[2].count + ch[3].count;
-      cell[g].cx = ch[0].cx + ch[1].cx + ch[2].cx + ch[3].cx;
-      cell[g].cy = ch[0].cy + ch[1].cy + ch[2].cy + ch[3].cy;
+      bhquad_t *Q = &B->quad[g];
+      Q->level = l + 1;
+      for (int c = 0; c < 4; c++) {
+        int64_t h = 4 * g + 1 + c;
+        const bhquad_t *K = &B->quad[h];                   /* h's children */
+        merge_children(K, &Q->count[c], &Q->cx[c], &Q->cy[c]);
+        Q->start[c] = K->start[0];
+        Q->next[c] = Q->count[c] > m ? (int32_t)h : -1;  /* at most m: direct */
+      }
     }
   }
-  for (int64_t g = 0; g < T->ncell; g++) {
-    if (cell[g].count > 0) {
-      cell[g].cx /= (double)cell[g].count;
-      cell[g].cy /= (double)cell[g].count;
-    }
-  }
-}
-
-/* Phase 5: every point on its own; the points are taken in Morton order, so
- * consecutive points walk almost the same cells. */
-void ftree_walk(const ftree_t *T, double theta, int m, double *Frep, double *Z) {
-  double open2[32];
-  open_distances(T->side, theta, T->L, open2);
-
-  double zsum = 0.0;
-  for (int64_t i = 0; i < T->n; i++) {
-    bh_sum_t s = ftree_point(T, open2, m, i);
-    int64_t orig = T->perm[i];
-    Frep[2 * orig] = s.fx;
-    Frep[2 * orig + 1] = s.fy;
-    zsum += s.z;
-  }
-  for (int64_t k = 0; k < 2 * T->n; k++) Frep[k] /= zsum;
-  *Z = zsum;
 }
 
 void ftree_free(ftree_t *T) {
-  free(T->cell); free(T->Ys); free(T->perm); free(T->leaf_of);
+  free(T->bh.quad); free(T->bh.xs); free(T->bh.ys); free(T->bh.perm); free(T->leaf_of);
   *T = (ftree_t){0};
 }
