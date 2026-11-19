@@ -26,7 +26,7 @@ typedef struct {
 
 /* Step 1, every row on its own:
  *   beta : n,   the local scale (0 where the row is uniform)
- *   cond : nnz, cond[k] = p_{j|i}
+ *   cond : nnz, cond[k] = p_{j|i}, only in rows that are not uniform
  *   unif : n,   1/d_i where row i is uniform, 0 elsewhere                  */
 void compute_conditional(const csr_t *G, double u, double *beta, double *cond, double *unif);
 

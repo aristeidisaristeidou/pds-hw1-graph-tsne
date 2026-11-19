@@ -10,8 +10,11 @@
 #include <math.h>
 
 /* ---- Phase 1, step 1 ---------------------------------------------------
- * Row i: find beta_i, write p_{j|i} for its entries into cond, and
- * unif[i] = 1/d_i if the row is uniform (0 if not). Returns beta_i.
+ * Row i: find beta_i. A uniform row writes only unif[i] = 1/d_i: its p_{j|i}
+ * are all that number, and writing it d_i times into cond (and reading it
+ * back in step 2) is memory traffic for nothing (com-Amazon, where every row
+ * is uniform: P 9.0 -> 6.1 ms). Any other row writes its p_{j|i} into cond
+ * and unif[i] = 0. Returns beta_i (0 for a uniform row).
  * Reads and writes only what belongs to row i.                             */
 static inline double prow_conditional(const csr_t *G, int64_t i, double u,
                                       double *cond, double *unif) {
@@ -34,9 +37,7 @@ static inline double prow_conditional(const csr_t *G, int64_t i, double u,
     uniform = (wmax == wmin);
   }
   if (uniform) {
-    double p = 1.0 / (double)d;
-    for (int64_t k = 0; k < d; k++) c[k] = p;
-    unif[i] = p;
+    unif[i] = 1.0 / (double)d;          /* cond of this row is left as it is */
     return 0.0;
   }
   return bisect_row(w, d, wmax, log(u), c);
@@ -44,6 +45,9 @@ static inline double prow_conditional(const csr_t *G, int64_t i, double u,
 
 /* ---- Phase 1, step 2 ---------------------------------------------------
  * Row i: P[k] = (p_{j|i} + p_{i|j}) * scale, with scale = 1/(2n).
+ *
+ * p_{j|i} is unif[i] if row i is uniform (cond holds nothing for it), else
+ * cond[k].
  *
  * p_{i|j} lives in row j. If row j is uniform it is 1/d_j = unif[j]: no
  * search. Otherwise it is cond[] at the position of i inside row j, and
@@ -55,11 +59,13 @@ static inline double prow_conditional(const csr_t *G, int64_t i, double u,
 static inline void prow_symmetrize(const csr_t *G, int64_t i, const double *cond,
                                    const double *unif, int64_t *cursor,
                                    double scale, double *P) {
+  double pi = unif[i];
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
+    double pij = pi != 0.0 ? pi : cond[k];
     double pji = unif[j];
     if (pji == 0.0) pji = cond[cursor[j]++];
-    P[k] = (cond[k] + pji) * scale;
+    P[k] = (pij + pji) * scale;
   }
 }
 
