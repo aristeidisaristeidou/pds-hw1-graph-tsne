@@ -56,14 +56,17 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Versions that have at least one source file: these are what `make` builds.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean $(VERSIONS)
+.PHONY: all info clean calibrate $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
 endif
 
+# A version that does not have one of the files of src/seq/ yet uses the
+# sequential one (so a version can be written phase by phase and still run).
 define VERSION_RULES
-SRC_$(1) := $$(COMMON_SRC) $$(wildcard src/$(1)/*.c)
+SRC_$(1) := $$(COMMON_SRC) $$(wildcard src/$(1)/*.c) \
+            $$(filter-out $$(patsubst src/$(1)/%,src/seq/%,$$(wildcard src/$(1)/*.c)),$$(wildcard src/seq/*.c))
 OBJ_$(1) := $$(patsubst %.c,build/$(1)/%.o,$$(SRC_$(1)))
 
 $(1): $$(if $$(wildcard src/$(1)/*.c),build/tsne_$(1),nosrc-$(1))
@@ -80,6 +83,12 @@ build/$(1)/src/common/bisect.o: CFLAGS += $$(FAST_$(1))
 -include $$(OBJ_$(1):.o=.d)
 endef
 $(foreach v,$(VERSIONS),$(eval $(call VERSION_RULES,$(v))))
+
+# What the machine can do (memory bandwidth, arithmetic) against the threads.
+calibrate: build/calibrate
+build/calibrate: scripts/calibrate.c
+	@mkdir -p build
+	$(CC) $(STD) $(OPT) $(WARN) -fopenmp -o $@ $<
 
 nosrc-%:
 	@echo "No source files in src/$*/ yet."; false

@@ -114,6 +114,13 @@ typedef struct {
   uint64_t *kbuf[2];     /* n each, work: Morton keys (radix sort) */
   int32_t *ibuf[2];      /* n each, work: the points, being sorted */
   const uint64_t *key;   /* n: the sorted keys */
+  /* Work arrays of the parallel versions (the sequential one leaves them 0): */
+  int64_t *hist;         /* threads x 2048: one radix histogram per thread */
+  int hist_threads;
+  int32_t *split;        /* per quad of one level: where its new quads go */
+  int64_t split_cap;
+  int nlev;              /* the quads of level l+1 are lev[l] .. lev[l+1]-1 */
+  int64_t lev[33];
 } atree_t;
 
 void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D);

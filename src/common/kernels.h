@@ -69,6 +69,34 @@ static inline void prow_symmetrize(const csr_t *G, int64_t i, const double *cond
   }
 }
 
+/* The position of i in row j (it is there: W is symmetric). Binary search,
+ * the indices of a row are sorted.                                         */
+static inline int64_t find_in_row(const csr_t *G, int64_t j, int64_t i) {
+  int64_t lo = G->ptr[j], hi = G->ptr[j + 1] - 1;
+  while (lo < hi) {
+    int64_t mid = lo + (hi - lo) / 2;
+    if (G->idx[mid] < i) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/* Row i, as prow_symmetrize, but p_{i|j} of a non-uniform row j is found by
+ * binary search in row j instead of a cursor: no order between the rows, so
+ * any thread can take any row. O(log d_j) per entry instead of O(1).
+ * Writes only the entries of row i in P.                                   */
+static inline void prow_symmetrize_search(const csr_t *G, int64_t i, const double *cond,
+                                          const double *unif, double scale, double *P) {
+  double pi = unif[i];
+  for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
+    int64_t j = G->idx[k];
+    double pij = pi != 0.0 ? pi : cond[k];
+    double pji = unif[j];
+    if (pji == 0.0) pji = cond[find_in_row(G, j, i)];
+    P[k] = (pij + pji) * scale;
+  }
+}
+
 /* ---- Phase 2 -----------------------------------------------------------
  * Row i: F_i = sum over the neighbors j of i of
  *              p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j)
