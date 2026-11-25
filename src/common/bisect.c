@@ -10,6 +10,17 @@
 #include "tsne.h"
 #include <math.h>
 
+/* Μόνο για τον clang (το OpenCilk): «διανυσματοποίησε 4 τη φορά, χωρίς ξεδίπλωμα».
+ * Χωρίς αυτό ο clang παίρνει 16 στοιχεία ανά επανάληψη (4 x 4), και επειδή οι γραμμές
+ * έχουν συνήθως 14-17 γείτονες, τα περισσότερα πάνε στο βαθμωτό υπόλοιπο, με μία exp
+ * τη φορά: β στο k49_norm_10NN 49 ms έναντι 30 του gcc. Με αυτό: 31 ms. Ο gcc δεν
+ * χρειάζεται τίποτα (για αυτόν το VEC_SHORT είναι κενό). */
+#ifdef __clang__
+#define VEC_SHORT _Pragma("clang loop vectorize_width(4) interleave_count(1)")
+#else
+#define VEC_SHORT
+#endif
+
 #define H_TOL     1e-5   /* σταμάτα όταν |H - στόχος| < H_TOL (από την εκφώνηση) */
 #define MAX_STEPS 100    /* ... ή μετά από τόσα βήματα                          */
 
@@ -31,6 +42,7 @@
  * αντί για ένα log ανά στοιχείο. */
 static double entropy(const double *lr, int64_t d, double beta) {
   double S = 0.0, T = 0.0;
+  VEC_SHORT
   for (int64_t k = 0; k < d; k++) {
     double e = exp(beta * lr[k]);
     S += e;
@@ -42,6 +54,7 @@ static double entropy(const double *lr, int64_t d, double beta) {
 double bisect_row(const double *w, int64_t d, double wmax, double target, double *c) {
   /* Χρησιμοποιούμε το c (εκεί που θα γραφτεί το αποτέλεσμα) ως πρόχειρο για τα
    * lr[k], ώστε να μη δεσμεύουμε μνήμη για κάθε γραμμή. */
+  VEC_SHORT
   for (int64_t k = 0; k < d; k++) c[k] = log(w[k] / wmax);
 
   /* Όσο μεγαλώνει το β, η κατανομή «μυτερώνει» και η εντροπία πέφτει. Στο β = 0
@@ -68,6 +81,7 @@ double bisect_row(const double *w, int64_t d, double wmax, double target, double
   /* Με το τελικό β, οι πιθανότητες: e_k = exp(β lr[k]), διαιρεμένα με το
    * άθροισμά τους. Εδώ το c παύει να είναι πρόχειρο. */
   double S = 0.0;
+  VEC_SHORT
   for (int64_t k = 0; k < d; k++) {
     c[k] = exp(beta * c[k]);
     S += c[k];
