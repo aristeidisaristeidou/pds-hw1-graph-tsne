@@ -8,7 +8,9 @@
 #ifndef KERNELS_H
 #define KERNELS_H
 #include "tsne.h"
+#include <immintrin.h>
 #include <math.h>
+#include <string.h>
 
 /* ---- Φάση 1, βήμα 1 -----------------------------------------------------
  * Γραμμή i: βρίσκει το β_i και τα p_{j|i}. Επιστρέφει το β_i.
@@ -52,6 +54,30 @@ static inline double prow_conditional(const csr_t *G, int64_t i, double u,
   return bisect_row(w, d, wmax, log(u), c);
 }
 
+/* Γράφει το v στη θέση *a του P. Με nt = 1 η εγγραφή είναι «non-temporal».
+ *
+ * Κανονικά, για να γράψει ο επεξεργαστής 8 bytes, φέρνει πρώτα από τη μνήμη όλη τη
+ * γραμμή cache (64 bytes). Εδώ όμως θα την ξαναγράψουμε ολόκληρη, άρα η ανάγνωση
+ * πάει χαμένη. Η movnti (_mm_stream_si64) μαζεύει τις εγγραφές και στέλνει τη γραμμή
+ * κατευθείαν στη μνήμη. Στο coPapersDBLP ο P είναι 244 MB και το κέρδος μεγάλο
+ * (συμμετρικοποίηση + έλξη με 8 threads: 58 -> 37 ms). Με ένα thread σε μικρό P
+ * χάνει, γιατί ο P δεν μένει στην cache για την έλξη· γι' αυτό το σειριακό περνά 0.
+ *
+ * Όποιος χρησιμοποιεί nt = 1 πρέπει στο τέλος, σε ΚΑΘΕ thread, να καλέσει
+ * _mm_sfence(): αλλιώς ένα άλλο thread μπορεί να μη δει ακόμα τις εγγραφές.
+ *
+ * Το nt είναι πάντα σταθερά (0 ή 1) και η συνάρτηση inline, οπότε ο compiler σβήνει
+ * το if: δεν κοστίζει τίποτα. */
+static inline void store_P(double *a, double v, int nt) {
+  if (nt) {
+    long long bits;
+    memcpy(&bits, &v, sizeof bits);      /* τα ίδια 8 bytes, ως ακέραιος */
+    _mm_stream_si64((long long *)a, bits);
+  } else {
+    *a = v;
+  }
+}
+
 /* ---- Φάση 1, βήμα 2 -----------------------------------------------------
  * Γραμμή i: P[k] = (p_{j|i} + p_{i|j}) * scale, με scale = 1/(2n).
  *
@@ -74,14 +100,14 @@ static inline double prow_conditional(const csr_t *G, int64_t i, double u,
  * Γράφει μόνο τις θέσεις της γραμμής i στον P, και προχωρά τα cursor[j].     */
 static inline void prow_symmetrize(const csr_t *G, int64_t i, const double *cond,
                                    const double *unif, int64_t *cursor,
-                                   double scale, double *P) {
+                                   double scale, double *P, int nt) {
   double pi = unif[i];
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
     double pij = pi != 0.0 ? pi : cond[k];       /* p_{j|i} */
     double pji = unif[j];                        /* p_{i|j}, αν η j είναι ομοιόμορφη */
     if (pji == 0.0) pji = cond[cursor[j]++];     /* αλλιώς: η επόμενη θέση της j */
-    P[k] = (pij + pji) * scale;
+    store_P(&P[k], (pij + pji) * scale, nt);
   }
 }
 
@@ -105,14 +131,14 @@ static inline int64_t find_in_row(const csr_t *G, int64_t j, int64_t i) {
  * επιπλέον μνήμη: οποιοδήποτε thread παίρνει οποιαδήποτε γραμμή.
  * Γράφει μόνο τις θέσεις της γραμμής i στον P.                               */
 static inline void prow_symmetrize_search(const csr_t *G, int64_t i, const double *cond,
-                                          const double *unif, double scale, double *P) {
+                                          const double *unif, double scale, double *P, int nt) {
   double pi = unif[i];
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
     double pij = pi != 0.0 ? pi : cond[k];
     double pji = unif[j];
     if (pji == 0.0) pji = cond[find_in_row(G, j, i)];
-    P[k] = (pij + pji) * scale;
+    store_P(&P[k], (pij + pji) * scale, nt);
   }
 }
 

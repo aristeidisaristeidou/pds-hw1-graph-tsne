@@ -6,17 +6,19 @@
  * σημείων είναι ένα κομμάτι του επιπέδου, και το thread που το παίρνει βρίσκει τα
  * ίδια κελιά στην cache του από το ένα σημείο στο άλλο. Γι' αυτό δίνουμε κομμάτια
  * και όχι σκόρπια σημεία. Σημεία σε πυκνές περιοχές περπατούν περισσότερα κελιά,
- * οπότε το μοίρασμα το αποφασίζει το OMP_SCHEDULE (schedule(runtime)).
+ * οπότε μοιράζονται δυναμικά (split.h).
  *
  * Το Z είναι το μόνο που γράφουν όλοι. reduction(+:zsum): κάθε thread αθροίζει σε
  * δικό του zsum και στο τέλος προστίθενται όλα. Η σειρά των προσθέσεων αλλάζει από
  * εκτέλεση σε εκτέλεση, γι' αυτό το Z διαφέρει στο τελευταίο ψηφίο (~1e-14). */
 #include "bh.h"
+#include "split.h"
 
 void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z) {
   double open2[64];
   open_distances(B->side, theta, B->levels, open2);
 
+  default_schedule();
   double zsum = 0.0;
   #pragma omp parallel for schedule(runtime) reduction(+:zsum)
   for (int64_t i = 0; i < B->n; i++) {

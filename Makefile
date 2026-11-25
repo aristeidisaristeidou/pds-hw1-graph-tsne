@@ -40,7 +40,7 @@ CC_pthreads := $(CC)
 CC_openmp   := $(CC)
 CC_cilk     := $(CILKCC)
 
-FLAGS_seq      :=
+FLAGS_seq      := -DFIXED_TREE   # το fixed δέντρο υπάρχει μόνο εδώ (σύγκριση στο report)
 FLAGS_pthreads := -pthread
 FLAGS_openmp   := -fopenmp
 FLAGS_cilk     := -fopencilk

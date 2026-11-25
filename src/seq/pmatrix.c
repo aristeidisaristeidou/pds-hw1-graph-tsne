@@ -25,7 +25,7 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
 
   double scale = 1.0 / (2.0 * (double)G->n);
   for (int64_t i = 0; i < G->n; i++)
-    prow_symmetrize(G, i, cond, unif, cursor, scale, P);
+    prow_symmetrize(G, i, cond, unif, cursor, scale, P, 0);   /* 0: κανονικές εγγραφές */
 
   free(cursor);
 }

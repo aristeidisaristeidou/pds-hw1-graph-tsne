@@ -17,9 +17,9 @@
  * ό,τι είναι (κατασκευή του fixed στο com-Amazon: 8 ms στη σειρά, 18 στ' αλήθεια).
  * Χωρίς -t: μία εκτέλεση, χωρίς χρόνους.
  *
- *   -tree fixed    : πλέγμα 2^L x 2^L φύλλων· ένα κελί με το πολύ m σημεία
- *                    αθροίζεται απευθείας αντί να ανοίξει
- *   -tree adaptive : φύλλα με το πολύ m σημεία, το πολύ D επίπεδα
+ *   -tree adaptive : (προεπιλογή) φύλλα με το πολύ m σημεία, το πολύ D επίπεδα
+ *   -tree fixed    : μόνο στο seq, για σύγκριση· πλέγμα 2^L x 2^L φύλλων, ένα κελί
+ *                    με το πολύ m σημεία αθροίζεται απευθείας αντί να ανοίξει
  *   -theta         : αντί για το theta των δεδομένων (0: το ακριβές άθροισμα)
  *   -direct        : και η ακριβής άπωση O(n^2), και πόσο απέχει το Barnes-Hut
  *   -o directory   : αποθήκευση των beta, Fattr, Frep (.bin) και Z (.txt)
@@ -93,7 +93,7 @@ static double median(double *x, int k) {
 }
 
 int main(int argc, char **argv) {
-  const char *base = NULL, *tree = "fixed", *outdir = NULL;
+  const char *base = NULL, *tree = "adaptive", *outdir = NULL;
   int reps = 0, bad = 0, direct = 0;
   int L = -1, m = -1, D = 16;
   double theta = -1.0;
@@ -112,6 +112,12 @@ int main(int argc, char **argv) {
   }
   int adaptive = !strcmp(tree, "adaptive");
   if (!adaptive && strcmp(tree, "fixed")) bad = 1;
+#ifndef FIXED_TREE   /* το ορίζει το Makefile μόνο για το seq */
+  if (!bad && !adaptive) {
+    fprintf(stderr, "the fixed tree exists only in the sequential version\n");
+    return 1;
+  }
+#endif
   if (bad || !base || reps < 0 || L == 0 || L > 12 || D < 1 || D > 31) {
     fprintf(stderr, "usage: %s data/<graph> [-t reps] [-tree fixed|adaptive] "
                     "[-L levels (1..12)] [-m points] [-D depth (1..31)] [-theta angle] "
