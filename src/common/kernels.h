@@ -1,32 +1,41 @@
-/* kernels.h -- the work for ONE row, the same in every version.
+/* kernels.h -- ο υπολογισμός για ΜΙΑ γραμμή, ο ίδιος σε όλες τις εκδόσεις.
  *
- * static inline: the compiler puts the body inside the loop of the version
- * that calls it. As separate functions in another file they cost 6-18% of
- * the attraction (measured), because rows are short.
+ * Γιατί static inline μέσα σε header: έτσι ο compiler βάζει το σώμα της
+ * συνάρτησης κατευθείαν μέσα στον βρόχο που την καλεί. Όταν ήταν κανονικές
+ * συναρτήσεις σε άλλο αρχείο, η κλήση κόστιζε 6-18% της έλξης (μετρημένο),
+ * γιατί οι γραμμές είναι κοντές και η κλήση γίνεται για κάθε γραμμή.
  */
 #ifndef KERNELS_H
 #define KERNELS_H
 #include "tsne.h"
 #include <math.h>
 
-/* ---- Phase 1, step 1 ---------------------------------------------------
- * Row i: find beta_i. A uniform row writes only unif[i] = 1/d_i: its p_{j|i}
- * are all that number, and writing it d_i times into cond (and reading it
- * back in step 2) is memory traffic for nothing (com-Amazon, where every row
- * is uniform: P 9.0 -> 6.1 ms). Any other row writes its p_{j|i} into cond
- * and unif[i] = 0. Returns beta_i (0 for a uniform row).
- * Reads and writes only what belongs to row i.                             */
+/* ---- Φάση 1, βήμα 1 -----------------------------------------------------
+ * Γραμμή i: βρίσκει το β_i και τα p_{j|i}. Επιστρέφει το β_i.
+ *
+ * «Ομοιόμορφη» γραμμή λέμε αυτή όπου όλα τα p_{j|i} είναι ίσα με 1/d_i. Εκεί
+ * γράφουμε μόνο έναν αριθμό, unif[i] = 1/d_i, και ΔΕΝ αγγίζουμε το cond: θα
+ * γράφαμε d φορές τον ίδιο αριθμό και θα τον ξαναδιαβάζαμε στο βήμα 2, δηλαδή
+ * κίνηση μνήμης χωρίς λόγο (com-Amazon, όπου όλες οι γραμμές είναι τέτοιες:
+ * P 9,0 -> 6,1 ms). Άρα το cond μιας ομοιόμορφης γραμμής περιέχει σκουπίδια,
+ * και όποιος το διαβάζει πρέπει να κοιτάξει πρώτα το unif.
+ *
+ * Διαβάζει και γράφει μόνο ό,τι ανήκει στη γραμμή i, άρα οι γραμμές μπορούν να
+ * γίνουν σε οποιαδήποτε σειρά και από οποιοδήποτε thread.                    */
 static inline double prow_conditional(const csr_t *G, int64_t i, double u,
                                       double *cond, double *unif) {
   int64_t start = G->ptr[i];
-  int64_t d = G->ptr[i + 1] - start;          /* the degree of node i */
-  const double *w = G->val + start;           /* the weights of row i */
-  double *c = cond + start;                   /* where its p_{j|i} go */
+  int64_t d = G->ptr[i + 1] - start;          /* ο βαθμός του κόμβου i */
+  const double *w = G->val + start;           /* τα βάρη της γραμμής i */
+  double *c = cond + start;                   /* εδώ πάνε τα p_{j|i} της */
   unif[i] = 0.0;
   if (d == 0) return 0.0;
 
-  /* Uniform row: the target perplexity is min(u, d) = d, or the weights
-   * are all equal and beta changes nothing. No bisection. */
+  /* Δύο λόγοι για να είναι ομοιόμορφη:
+   *  - d <= u: ζητάμε perplexity min(u, d) = d, και d «ενεργούς» γείτονες έχει
+   *    μόνο η ομοιόμορφη κατανομή·
+   *  - όλα τα βάρη ίσα: τότε (w/wmax)^β = 1 για κάθε β, το β δεν αλλάζει τίποτα.
+   * Και στις δύο περιπτώσεις δεν χρειάζεται διχοτόμηση. */
   double wmax = w[0], wmin = w[0];
   int uniform = (double)d <= u;
   if (!uniform) {
@@ -37,40 +46,49 @@ static inline double prow_conditional(const csr_t *G, int64_t i, double u,
     uniform = (wmax == wmin);
   }
   if (uniform) {
-    unif[i] = 1.0 / (double)d;          /* cond of this row is left as it is */
+    unif[i] = 1.0 / (double)d;          /* το cond της γραμμής μένει άγραφο */
     return 0.0;
   }
   return bisect_row(w, d, wmax, log(u), c);
 }
 
-/* ---- Phase 1, step 2 ---------------------------------------------------
- * Row i: P[k] = (p_{j|i} + p_{i|j}) * scale, with scale = 1/(2n).
+/* ---- Φάση 1, βήμα 2 -----------------------------------------------------
+ * Γραμμή i: P[k] = (p_{j|i} + p_{i|j}) * scale, με scale = 1/(2n).
  *
- * p_{j|i} is unif[i] if row i is uniform (cond holds nothing for it), else
- * cond[k].
+ * Το p_{j|i} είναι εύκολο: ανήκει στη γραμμή i (unif[i] ή cond[k]).
  *
- * p_{i|j} lives in row j. If row j is uniform it is 1/d_j = unif[j]: no
- * search. Otherwise it is cond[] at the position of i inside row j, and
- * cursor[j] is that position, PROVIDED the rows i that share a cursor are
- * visited in increasing order: row j lists its neighbors in increasing
- * order, so the first i that meets j is its first entry, the next i its
- * second, and so on.
- * Writes only the entries of row i in P, and moves cursor[j].              */
+ * Το p_{i|j} είναι το δύσκολο: ανήκει στη γραμμή j. Αν η j είναι ομοιόμορφη,
+ * είναι 1/d_j = unif[j] και τελειώσαμε. Αλλιώς πρέπει να βρούμε σε ποια θέση
+ * της γραμμής j βρίσκεται το i. Το κόλπο είναι ο μετρητής cursor[j]:
+ *
+ *   Η γραμμή j έχει τους γείτονές της σε αύξουσα σειρά, π.χ. 3, 8, 20. Αν
+ *   επισκεφτούμε τις γραμμές i = 0, 1, 2, ... με τη σειρά, ο πρώτος που θα
+ *   συναντήσει τον j είναι ο 3, μετά ο 8, μετά ο 20 (ο W είναι συμμετρικός:
+ *   ο j έχει γείτονα τον 3 ακριβώς όταν ο 3 έχει γείτονα τον j). Άρα αρκεί
+ *   ένας μετρητής ανά γραμμή j που προχωρά κατά ένα σε κάθε συνάντηση: δείχνει
+ *   πάντα τη σωστή θέση, χωρίς καμία αναζήτηση.
+ *
+ * ΠΡΟΣΟΧΗ: δουλεύει μόνο αν οι γραμμές i που μοιράζονται τους ίδιους μετρητές
+ * γίνονται με αύξουσα σειρά. Γι' αυτό στις παράλληλες εκδόσεις κάθε thread
+ * έχει δικούς του μετρητές και παίρνει ένα συνεχόμενο μπλοκ γραμμών.
+ * Γράφει μόνο τις θέσεις της γραμμής i στον P, και προχωρά τα cursor[j].     */
 static inline void prow_symmetrize(const csr_t *G, int64_t i, const double *cond,
                                    const double *unif, int64_t *cursor,
                                    double scale, double *P) {
   double pi = unif[i];
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
-    double pij = pi != 0.0 ? pi : cond[k];
-    double pji = unif[j];
-    if (pji == 0.0) pji = cond[cursor[j]++];
+    double pij = pi != 0.0 ? pi : cond[k];       /* p_{j|i} */
+    double pji = unif[j];                        /* p_{i|j}, αν η j είναι ομοιόμορφη */
+    if (pji == 0.0) pji = cond[cursor[j]++];     /* αλλιώς: η επόμενη θέση της j */
     P[k] = (pij + pji) * scale;
   }
 }
 
-/* The position of i in row j (it is there: W is symmetric). Binary search,
- * the indices of a row are sorted.                                         */
+/* Η θέση του i μέσα στη γραμμή j (υπάρχει σίγουρα: ο W είναι συμμετρικός).
+ * Δυαδική αναζήτηση: οι δείκτες της γραμμής είναι ταξινομημένοι, άρα κάθε
+ * σύγκριση πετά τους μισούς. Κρατάμε πάντα το διάστημα [lo, hi] που περιέχει
+ * τη λύση· όταν lo == hi, τη βρήκαμε.                                        */
 static inline int64_t find_in_row(const csr_t *G, int64_t j, int64_t i) {
   int64_t lo = G->ptr[j], hi = G->ptr[j + 1] - 1;
   while (lo < hi) {
@@ -81,10 +99,11 @@ static inline int64_t find_in_row(const csr_t *G, int64_t j, int64_t i) {
   return lo;
 }
 
-/* Row i, as prow_symmetrize, but p_{i|j} of a non-uniform row j is found by
- * binary search in row j instead of a cursor: no order between the rows, so
- * any thread can take any row. O(log d_j) per entry instead of O(1).
- * Writes only the entries of row i in P.                                   */
+/* Γραμμή i, όπως η prow_symmetrize, αλλά το p_{i|j} μιας μη ομοιόμορφης γραμμής
+ * j βρίσκεται με δυαδική αναζήτηση αντί για μετρητή. Πιο αργή ανά στοιχείο
+ * (O(log d_j) αντί για O(1)), αλλά δεν θέλει ούτε σειρά στις γραμμές ούτε
+ * επιπλέον μνήμη: οποιοδήποτε thread παίρνει οποιαδήποτε γραμμή.
+ * Γράφει μόνο τις θέσεις της γραμμής i στον P.                               */
 static inline void prow_symmetrize_search(const csr_t *G, int64_t i, const double *cond,
                                           const double *unif, double scale, double *P) {
   double pi = unif[i];
@@ -97,20 +116,27 @@ static inline void prow_symmetrize_search(const csr_t *G, int64_t i, const doubl
   }
 }
 
-/* ---- Phase 2 -----------------------------------------------------------
- * Row i: F_i = sum over the neighbors j of i of
- *              p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j)
- * P[k] and idx[k] are read in order; Y[2*j], Y[2*j+1] is a jump in memory
- * for every neighbor. Writes only F[2*i], F[2*i+1].                        */
+/* ---- Φάση 2 -------------------------------------------------------------
+ * Γραμμή i: F_i = άθροισμα στους γείτονες j του
+ *                 p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j)
+ *
+ * Είναι μία γραμμή του γινομένου αραιού x πυκνού. Τα P[k] και idx[k] διαβάζονται
+ * με τη σειρά (ο επεξεργαστής τα φέρνει από πριν)· το Y[2*j] όμως είναι ένα
+ * άλμα στη μνήμη για κάθε γείτονα. Γι' αυτό η φάση περιορίζεται από τη μνήμη,
+ * και το κόστος μιας γραμμής είναι ανάλογο του βαθμού της.
+ *
+ * Κάθε ακμή υπολογίζεται δύο φορές (μία από κάθε άκρο). Θα μπορούσε μία, αλλά
+ * τότε η γραμμή i θα έγραφε και στο F_j, και δύο threads θα συγκρούονταν.
+ * Έτσι όπως είναι, γράφει μόνο F[2*i] και F[2*i+1].                          */
 static inline void attraction_row(const csr_t *G, const double *P, const double *Y,
                                   int64_t i, double *F) {
   double xi = Y[2 * i], yi = Y[2 * i + 1];
-  double fx = 0.0, fy = 0.0;
+  double fx = 0.0, fy = 0.0;   /* τοπικές μεταβλητές: μένουν σε καταχωρητές */
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
     double dx = xi - Y[2 * j];
     double dy = yi - Y[2 * j + 1];
-    double a = P[k] / (1.0 + dx * dx + dy * dy);   /* the entry a_ij of A */
+    double a = P[k] / (1.0 + dx * dx + dy * dy);   /* το στοιχείο a_ij του A */
     fx += a * dx;
     fy += a * dy;
   }

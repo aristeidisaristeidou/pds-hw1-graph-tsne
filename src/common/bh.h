@@ -1,10 +1,12 @@
-/* bh.h -- Barnes-Hut: the work for ONE point, the same in every version and
- * for both trees, plus the helpers both trees use to build. static inline,
- * like kernels.h. See tsne.h for the layout of the tree (quads).
+/* bh.h -- Barnes-Hut: ο υπολογισμός για ΕΝΑ σημείο, ο ίδιος σε όλες τις
+ * εκδόσεις και για τα δύο δέντρα, μαζί με τα κομμάτια που χρησιμοποιούν και οι
+ * δύο κατασκευές. static inline για τον ίδιο λόγο όπως στο kernels.h. Για τη
+ * διάταξη του δέντρου (quads) βλ. tsne.h.
  *
- * The walk tests the four children of a cell at once with AVX2 instructions
- * (_mm256_*: 4 doubles in one register). Measured: twice as fast as testing
- * them one by one, sequentially and with 16 threads.
+ * Το walk ελέγχει και τα τέσσερα παιδιά ενός κελιού μαζί, με εντολές AVX2.
+ * Πώς διαβάζονται: __m256d είναι ένας καταχωρητής με 4 doubles («λωρίδες»), και
+ * κάθε _mm256_xxx_pd κάνει την ίδια πράξη και στις 4 λωρίδες. Μετρημένο: δύο
+ * φορές ταχύτερο από τον έλεγχο ένα-ένα, και σειριακά και με 16 threads.
  */
 #ifndef BH_H
 #define BH_H
@@ -16,12 +18,14 @@
 #error "the walk needs AVX2: build with -march=native on an x86-64 CPU that has it"
 #endif
 
-/* What one point has collected: the unnormalized repulsion and its part of Z. */
+/* Τι έχει μαζέψει ένα σημείο: η άπωση πριν διαιρεθεί με Z, και το μερίδιό του
+ * στο Z. */
 typedef struct { double fx, fy, z; } bh_sum_t;
 
-/* ---- Geometry ---------------------------------------------------------- */
+/* ---- Γεωμετρία ---------------------------------------------------------- */
 
-/* The smallest square [x0, x0+side] x [y0, y0+side] holding all the points. */
+/* Το μικρότερο τετράγωνο [x0, x0+side] x [y0, y0+side] που περιέχει τα σημεία.
+ * Τετράγωνο και όχι ορθογώνιο, ώστε κάθε κελί να χωρίζεται σε 4 ίσα τετράγωνα. */
 static inline void bounding_square(const double *Y, int64_t n,
                                    double *x0, double *y0, double *side) {
   double xmin = Y[0], xmax = Y[0], ymin = Y[1], ymax = Y[1];
@@ -34,10 +38,13 @@ static inline void bounding_square(const double *Y, int64_t n,
   }
   double s = fmax(xmax - xmin, ymax - ymin);
   *x0 = xmin; *y0 = ymin;
-  *side = s > 0.0 ? s : 1.0;
+  *side = s > 0.0 ? s : 1.0;     /* όλα τα σημεία στην ίδια θέση: όχι πλευρά 0 */
 }
 
-/* Bit b of v goes to bit 2b (v < 2^32). */
+/* «Αραιώνει» τα bits ενός αριθμού: το bit b πάει στη θέση 2b, με μηδενικά
+ * ανάμεσα (π.χ. 1011 -> 01 00 01 01). Αντί για βρόχο ανά bit, σε κάθε βήμα
+ * μετακινεί τα μισά bits και η μάσκα κρατά όσα είναι στη σωστή θέση: πρώτα
+ * μπλοκ των 16 bits, μετά των 8, 4, 2 και 1. (v < 2^32)                      */
 static inline uint64_t spread_bits(uint64_t v) {
   v = (v | (v << 16)) & 0x0000FFFF0000FFFFull;
   v = (v | (v << 8))  & 0x00FF00FF00FF00FFull;
@@ -47,23 +54,31 @@ static inline uint64_t spread_bits(uint64_t v) {
   return v;
 }
 
-/* The Morton key of a point on a grid of (gmax+1) x (gmax+1) cells over the
- * square; scale = (gmax+1) / side. The bits of the column and of the row
- * are interleaved, so the first 2l bits of the key name the cell of the
- * point at level l of the quadtree.                                        */
+/* Το κλειδί Morton ενός σημείου: βάζουμε πάνω στο τετράγωνο ένα πλέγμα
+ * (gmax+1) x (gmax+1), βρίσκουμε τη στήλη ix και τη γραμμή iy του σημείου
+ * (scale = (gmax+1) / side), και πλέκουμε τα bits τους εναλλάξ.
+ *
+ * Γιατί αυτό είναι χρήσιμο: κάθε ζευγάρι bits, από πάνω προς τα κάτω, λέει σε
+ * ποιο από τα 4 τεταρτημόρια πέφτει το σημείο στο επόμενο επίπεδο. Άρα τα πρώτα
+ * 2l bits του κλειδιού ΕΙΝΑΙ το όνομα του κελιού του στο επίπεδο l, και αν
+ * ταξινομήσουμε τα κλειδιά, τα σημεία κάθε κελιού (σε κάθε επίπεδο!) γίνονται
+ * συνεχόμενα. Το quadtree βγαίνει έτσι από μία ταξινόμηση.                   */
 static inline uint64_t morton_key(double x, double y, double x0, double y0,
                                   double scale, int64_t gmax) {
   int64_t ix = (int64_t)((x - x0) * scale);
   int64_t iy = (int64_t)((y - y0) * scale);
-  if (ix > gmax) ix = gmax;       /* the points on the far sides of the square */
-  if (iy > gmax) iy = gmax;
+  if (ix > gmax) ix = gmax;       /* τα σημεία ακριβώς πάνω στη δεξιά και στην */
+  if (iy > gmax) iy = gmax;       /* πάνω πλευρά θα έβγαιναν ένα κελί έξω      */
   return spread_bits((uint64_t)ix) | (spread_bits((uint64_t)iy) << 1);
 }
 
-/* open2[l]: a cell of level l is far enough from a point at distance d from
- * its center of mass when  r / d < theta,  r the diagonal of the cell, that
- * is when  d^2 > r^2 / theta^2 = open2[l].  theta = 0 gives infinity: no
- * cell is ever accepted (the exact sum).                                   */
+/* Το κριτήριο του Barnes-Hut: ένα κελί είναι αρκετά μακριά όταν r / d < θ, με r
+ * τη διαγώνιο του κελιού και d την απόσταση του σημείου από το κέντρο μάζας.
+ * Υψώνοντας στο τετράγωνο: d^2 > r^2 / θ^2. Το δεξί μέλος εξαρτάται μόνο από το
+ * επίπεδο (στο επίπεδο l η πλευρά είναι s = side / 2^l και r^2 = 2 s^2), οπότε
+ * το υπολογίζουμε μία φορά ανά επίπεδο: open2[l]. Έτσι το walk δεν κάνει ούτε
+ * ρίζα ούτε διαίρεση για τον έλεγχο.
+ * θ = 0 δίνει άπειρο: κανένα κελί δεν γίνεται δεκτό, δηλαδή το ακριβές άθροισμα. */
 static inline void open_distances(double side, double theta, int levels, double *open2) {
   for (int l = 0; l <= levels; l++) {
     double s = side / (double)((int64_t)1 << l);
@@ -71,7 +86,9 @@ static inline void open_distances(double side, double theta, int levels, double 
   }
 }
 
-/* The center of mass of a cell from its four children (all in quad Q). */
+/* Το κέντρο μάζας ενός κελιού από τα τέσσερα παιδιά του (όλα στο quad Q): ο
+ * μέσος όρος των κέντρων τους, ζυγισμένος με το πλήθος των σημείων τους.
+ * Ένα άδειο παιδί έχει count 0, άρα δεν συνεισφέρει. */
 static inline void merge_children(const bhquad_t *Q, int32_t *count, double *cx, double *cy) {
   int32_t c = Q->count[0] + Q->count[1] + Q->count[2] + Q->count[3];
   double sx = 0.0, sy = 0.0;
@@ -84,7 +101,7 @@ static inline void merge_children(const bhquad_t *Q, int32_t *count, double *cx,
   *cy = c > 0 ? sy / (double)c : 0.0;
 }
 
-/* The center of mass of the points lo .. lo+count-1. */
+/* Το κέντρο μάζας των σημείων lo ... lo+count-1 (για τα φύλλα). */
 static inline void center_of_points(const double *xs, const double *ys, int64_t lo,
                                     int64_t count, double *cx, double *cy) {
   double sx = 0.0, sy = 0.0;
@@ -93,16 +110,23 @@ static inline void center_of_points(const double *xs, const double *ys, int64_t 
   *cy = count > 0 ? sy / (double)count : 0.0;
 }
 
-/* ---- The walk for one point -------------------------------------------- */
+/* ---- Το walk για ένα σημείο --------------------------------------------- */
 
-#define BH_STACK 128   /* quads waiting: at most 3 per level, plus 4 */
+/* Πόσα quads μπορεί να περιμένουν στη στοίβα: κάθε φορά βγάζουμε ένα και
+ * βάζουμε το πολύ τέσσερα, δηλαδή +3 ανά επίπεδο. Για βάθος D <= 31:
+ * 3 x 31 + 4 = 97, οπότε τα 128 αρκούν πάντα. */
+#define BH_STACK 128
 
-/* All-ones in the first r lanes (r = 0..4): TAIL + 4 - r. */
+/* Μάσκες για την ουρά μιας τετράδας: διαβάζοντας 4 τιμές από τη θέση
+ * BH_TAIL + 4 - r παίρνουμε «όλα άσοι» στις πρώτες r λωρίδες και μηδέν στις
+ * υπόλοιπες. */
 static const int64_t BH_TAIL[8] = {-1, -1, -1, -1, 0, 0, 0, 0};
 
-/* The points st .. st+cnt-1, four at a time: every lane takes one point.
- * Reads up to 3 points past the end (xs, ys have 4 zeros after the last
- * point); the mask makes them add nothing. */
+/* Αθροίζει απευθείας τα σημεία st ... st+cnt-1, τέσσερα τη φορά: κάθε λωρίδα
+ * παίρνει ένα σημείο. Αν το cnt δεν είναι πολλαπλάσιο του 4, η τελευταία τετράδα
+ * διαβάζει και σημεία που δεν ανήκουν στο φύλλο (ή τα 4 μηδενικά στο τέλος των
+ * xs, ys). Η μάσκα μηδενίζει το q τους, οπότε δεν προσθέτουν τίποτα. Έτσι δεν
+ * χρειάζεται ξεχωριστός βρόχος για τα 1-3 σημεία που περισσεύουν. */
 static inline void bh_add_points4(__m256d *fx, __m256d *fy, __m256d *z,
                                   __m256d xi, __m256d yi,
                                   const double *xs, const double *ys, int64_t st, int64_t cnt) {
@@ -123,63 +147,83 @@ static inline void bh_add_points4(__m256d *fx, __m256d *fy, __m256d *z,
   }
 }
 
+/* Το άθροισμα των τεσσάρων λωρίδων ενός καταχωρητή. */
 static inline double bh_hsum(__m256d v) {
   double t[4];
   _mm256_storeu_pd(t, v);
   return (t[0] + t[1]) + (t[2] + t[3]);
 }
 
-/* Point i (in sorted order). Each lane of fx, fy, z gathers its own partial
- * sums; they are added together at the end. */
+/* Το walk για το σημείο i (στη σειρά Morton). Κατεβαίνει το δέντρο με δική του
+ * στοίβα αντί για αναδρομή: χωρίς κλήσεις συναρτήσεων, τα μερικά αθροίσματα
+ * μένουν σε καταχωρητές σε όλη τη διάρκεια. Κάθε λωρίδα των
+ * fx, fy, z μαζεύει το δικό της μερικό άθροισμα· προστίθενται στο τέλος. */
 static inline bh_sum_t bh_point(const bhtree_t *B, const double *open2, int64_t i) {
   const __m256d xi = _mm256_set1_pd(B->xs[i]), yi = _mm256_set1_pd(B->ys[i]);
   const __m256d one = _mm256_set1_pd(1.0), zero = _mm256_setzero_pd();
   __m256d fx = zero, fy = zero, z = zero;
 
   if (B->root_leaf) {
+    /* Πολύ λίγα σημεία: δεν υπάρχουν quads, άθροισε τα πάντα. */
     bh_add_points4(&fx, &fy, &z, xi, yi, B->xs, B->ys, 0, B->n);
   } else {
-    int32_t stack[BH_STACK];     /* quads to visit */
+    int32_t stack[BH_STACK];     /* τα quads που μένουν να επισκεφτούμε */
     int top = 0;
-    stack[top++] = 0;
+    stack[top++] = 0;            /* ξεκινάμε από τα παιδιά της ρίζας */
     while (top > 0) {
       const bhquad_t *Q = &B->quad[stack[--top]];
-      /* The four children at once: distance to each center of mass. */
+
+      /* 1. Η απόσταση από τα κέντρα μάζας και των τεσσάρων παιδιών μαζί. */
       __m256d dx = _mm256_sub_pd(xi, _mm256_load_pd(Q->cx));
       __m256d dy = _mm256_sub_pd(yi, _mm256_load_pd(Q->cy));
       __m256d d2 = _mm256_add_pd(_mm256_mul_pd(dx, dx), _mm256_mul_pd(dy, dy));
       __m256d N = _mm256_cvtepi32_pd(_mm_load_si128((const __m128i *)Q->count));
-      /* far: all ones in the lanes whose child is far enough */
+
+      /* 2. Ποια είναι αρκετά μακριά. Η σύγκριση δίνει μάσκα: «όλα άσοι» στις
+       *    λωρίδες όπου ισχύει, μηδέν στις άλλες. */
       __m256d far = _mm256_cmp_pd(d2, _mm256_set1_pd(open2[Q->level]), _CMP_GT_OQ);
-      /* The far children act as one body each: N (1+d^2)^-1 to z and
-       * N (1+d^2)^-2 (y_i - y_cell) to the force; the others add 0. */
+
+      /* 3. Τα μακρινά δρουν σαν ένα σώμα το καθένα: N (1+d^2)^-1 στο z και
+       *    N (1+d^2)^-2 (y_i - y_κελιού) στη δύναμη. Δεν έχουμε if: το N των
+       *    υπόλοιπων γίνεται 0 με τη μάσκα (and), άρα προσθέτουν μηδέν. Το
+       *    αν ένα παιδί είναι μακριά δεν προβλέπεται εύκολα, και μια διακλάδωση
+       *    που μαντεύεται λάθος κοστίζει συνήθως περισσότερο από τις πράξεις. */
       __m256d q = _mm256_div_pd(one, _mm256_add_pd(one, d2));
       __m256d Nq = _mm256_mul_pd(_mm256_and_pd(N, far), q);
       __m256d f = _mm256_mul_pd(Nq, q);
       z = _mm256_add_pd(z, Nq);
       fx = _mm256_add_pd(fx, _mm256_mul_pd(f, dx));
       fy = _mm256_add_pd(fy, _mm256_mul_pd(f, dy));
-      /* The near, non-empty children: one bit each in `near`. */
+
+      /* 4. Τα κοντινά και μη άδεια παιδιά: το movemask μαζεύει το πρόσημο κάθε
+       *    λωρίδας σε έναν ακέραιο 4 bits, ένα bit ανά παιδί. */
       int near = _mm256_movemask_pd(_mm256_andnot_pd(far, _mm256_cmp_pd(N, zero, _CMP_GT_OQ)));
       while (near) {
-        int c = __builtin_ctz(near);             /* the lowest bit set */
-        near &= near - 1;
-        if (Q->next[c] >= 0) stack[top++] = Q->next[c];          /* open it */
-        else bh_add_points4(&fx, &fy, &z, xi, yi, B->xs, B->ys,   /* direct  */
+        int c = __builtin_ctz(near);             /* η θέση του χαμηλότερου άσου */
+        near &= near - 1;                        /* σβήνει αυτόν τον άσο */
+        if (Q->next[c] >= 0) stack[top++] = Q->next[c];          /* άνοιξέ το */
+        else bh_add_points4(&fx, &fy, &z, xi, yi, B->xs, B->ys,   /* φύλλο: απευθείας */
                             Q->start[c], Q->count[c]);
       }
     }
   }
-  /* The point itself was summed once, in its own leaf: it added 0 to the
-   * force and exactly 1 to z. */
+  /* Το ίδιο το σημείο i αθροίστηκε μία φορά, μέσα στο φύλλο του: απόσταση 0,
+   * άρα δύναμη 0 και ακριβώς 1 στο z. Αντί να το εξαιρούμε με έναν έλεγχο σε
+   * κάθε αλληλεπίδραση, αφαιρούμε το 1 στο τέλος. Σημεία ΑΛΛΑ στην ίδια θέση
+   * σωστά μετράνε 1 το καθένα. */
   return (bh_sum_t){bh_hsum(fx), bh_hsum(fy), bh_hsum(z) - 1.0};
 }
 
-/* ---- The exact sum: point i against the points k > i ------------------- *
- * Every pair once: returns what i gets from the points after it, and gives
- * each of them the opposite force (gx[k], gy[k] -= ...). z counts every pair
- * once; Z is twice the sum over i. Coordinates in two arrays, so that the
- * compiler can take 4 points at a time (`omp simd` allows the reordering).  */
+/* ---- Το ακριβές άθροισμα: το σημείο i με τα σημεία k > i ---------------- *
+ * Κάθε ζεύγος μία φορά: επιστρέφει ό,τι παίρνει το i από τα επόμενα σημεία, και
+ * δίνει στο καθένα την αντίθετη δύναμη (δράση-αντίδραση: gx[k], gy[k] -= ...).
+ * Το z μετρά κάθε ζεύγος μία φορά, άρα το Z είναι το διπλάσιο του αθροίσματος.
+ *
+ * Συντεταγμένες σε δύο πίνακες x[], y[] και όχι σε ζεύγη, ώστε ο compiler να
+ * παίρνει 4 διαδοχικά x με μία ανάγνωση. Το `omp simd` του λέει δύο πράγματα που
+ * δεν μπορεί να συμπεράνει μόνος του: ότι επιτρέπεται να αλλάξει τη σειρά των
+ * προσθέσεων (reduction), και ότι οι επαναλήψεις είναι ανεξάρτητες (κάθε k γράφει
+ * δικό του gx[k], που δεν επικαλύπτεται με τα x, y).                         */
 static inline bh_sum_t direct_pairs_row(int64_t i, const double *x, const double *y,
                                         int64_t n, double *gx, double *gy) {
   double xi = x[i], yi = y[i], fx = 0.0, fy = 0.0, z = 0.0;

@@ -1,4 +1,6 @@
-/* gradient.c (OpenMP) -- step 4: the gradient. See src/common/tsne.h. */
+/* gradient.c (OpenMP) -- βήμα 4: το gradient. Βλ. src/common/tsne.h.
+ * Εδώ static: κάθε επανάληψη κοστίζει το ίδιο, οπότε ίσα κομμάτια είναι η δίκαιη
+ * μοιρασιά, χωρίς συντονισμό ανάμεσα στα threads. */
 #include "tsne.h"
 
 void compute_gradient(int64_t n, const double *Fattr, const double *Frep, double *grad) {

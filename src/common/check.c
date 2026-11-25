@@ -1,5 +1,5 @@
-/* check.c -- checks of the input and of the results, and the clock.
- * Sequential on purpose: none of this is part of the timed computation. */
+/* check.c -- έλεγχοι των δεδομένων και των αποτελεσμάτων, και το ρολόι.
+ * Σειριακά επίτηδες: τίποτα από αυτά δεν χρονομετρείται. */
 #include "tsne.h"
 #include <math.h>
 #include <stdio.h>
@@ -7,13 +7,16 @@
 #include <string.h>
 #include <time.h>
 
+/* CLOCK_MONOTONIC: δεν πάει ποτέ πίσω, ακόμα κι αν αλλάξει η ώρα του συστήματος.
+ * Μετρά πραγματικό χρόνο· ο χρόνος CPU θα άθροιζε όλα τα threads. */
 double now(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
   return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
 }
 
-/* A copy of ptr[0..n-1]: cursor[j] walks along row j (see prow_symmetrize). */
+/* Ένα αντίγραφο του ptr[0..n-1]: ο cursor[j] ξεκινά στην αρχή της γραμμής j και
+ * προχωρά μέσα της (το ίδιο κόλπο με την prow_symmetrize, kernels.h). */
 static int64_t *new_cursors(const csr_t *G) {
   int64_t *cursor = malloc((size_t)G->n * sizeof *cursor);
   if (!cursor) { fprintf(stderr, "out of memory\n"); exit(1); }
@@ -21,6 +24,7 @@ static int64_t *new_cursors(const csr_t *G) {
   return cursor;
 }
 
+/* Τυπώνει τι είναι λάθος και πού, και σταματά το πρόγραμμα. */
 static void bad_graph(const char *problem, int64_t i, int64_t k) {
   fprintf(stderr, "check_graph: %s at row %lld, entry %lld\n",
           problem, (long long)i, (long long)k);
@@ -37,8 +41,9 @@ void check_graph(const csr_t *G) {
       if (!(G->val[k] > 0.0))                      bad_graph("weight not positive", i, k);
     }
   }
-  /* Symmetric: visiting the rows in order, the entry (i, j) must find the
-   * entry (j, i) under the cursor of row j, with the same weight. */
+  /* Συμμετρία, χωρίς αναζήτηση: αν επισκεφτούμε τις γραμμές με τη σειρά, κάθε
+   * στοιχείο (i, j) πρέπει να βρει το (j, i) ακριβώς εκεί που δείχνει ο μετρητής
+   * της γραμμής j, και με το ίδιο βάρος. Αν όχι, ο W δεν είναι συμμετρικός. */
   int64_t *cursor = new_cursors(G);
   for (int64_t i = 0; i < G->n; i++) {
     for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
@@ -51,6 +56,7 @@ void check_graph(const csr_t *G) {
   free(cursor);
 }
 
+/* Η μεγαλύτερη διαφορά, όχι ο μέσος όρος: ένα λάθος σε ένα μόνο σημείο φαίνεται. */
 double max_abs_diff(const double *a, const double *b, int64_t len) {
   double m = 0.0;
   for (int64_t k = 0; k < len; k++) {
@@ -60,6 +66,8 @@ double max_abs_diff(const double *a, const double *b, int64_t len) {
   return m;
 }
 
+/* Διαιρεί με τη μεγαλύτερη τιμή του ref και όχι στοιχείο προς στοιχείο: αλλιώς
+ * σημεία με δύναμη σχεδόν 0 θα έδιναν τεράστια σχετικά σφάλματα χωρίς νόημα. */
 double rel_max_err(const double *x, const double *ref, int64_t len) {
   double m = 0.0;
   for (int64_t k = 0; k < len; k++)
@@ -67,13 +75,14 @@ double rel_max_err(const double *x, const double *ref, int64_t len) {
   return max_abs_diff(x, ref, len) / m;
 }
 
+/* Δύο ιδιότητες που πρέπει να έχει ο P: άθροισμα 1 και συμμετρία. */
 void check_P(const csr_t *G, const double *P, double *sum, double *asym) {
   double s = 0.0, a = 0.0;
   int64_t *cursor = new_cursors(G);
   for (int64_t i = 0; i < G->n; i++) {
     for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
       s += P[k];
-      int64_t kt = cursor[G->idx[k]]++;       /* the entry (j, i) */
+      int64_t kt = cursor[G->idx[k]]++;       /* το στοιχείο (j, i) */
       double e = fabs(P[k] - P[kt]);
       if (e > a) a = e;
     }

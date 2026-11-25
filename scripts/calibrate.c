@@ -1,15 +1,18 @@
-/* calibrate.c -- what this machine can do, against the number of threads:
- * the ceilings for the phases of the gradient.
+/* calibrate.c -- τι μπορεί να κάνει αυτό το μηχάνημα ανά αριθμό threads. Είναι τα
+ * «ταβάνια»: μια φάση που περιορίζεται από τη μνήμη δεν μπορεί να κλιμακώσει
+ * περισσότερο από το εύρος ζώνης, όσα threads κι αν της δώσουμε.
  *
- *   make calibrate && ./build/calibrate [MB]     (array of MB megabytes, default 512)
+ *   make calibrate && ./build/calibrate [MB]     (πίνακας MB megabytes, προεπιλογή 512)
  *
- *   read      sum of an array that does not fit in any cache    (GB/s)
- *   write     fill it: every line is first read, then written    (GB/s written)
- *   write NT  fill it with non-temporal stores: no read first    (GB/s written)
- *   compute   the walk's arithmetic, (1 + d^2)^-1 and the force, on data that
- *             stays in registers: no memory at all               (G interactions/s)
+ *   read      άθροισμα ενός πίνακα που δεν χωράει σε καμία cache     (GB/s)
+ *   write     γέμισμά του με κανονικές εγγραφές: ο επεξεργαστής διαβάζει πρώτα
+ *             κάθε γραμμή cache από τη μνήμη και μετά τη γράφει       (GB/s γραμμένα)
+ *   write NT  γέμισμά του με non-temporal εγγραφές: κατευθείαν στη μνήμη, χωρίς
+ *             την ανάγνωση                                          (GB/s γραμμένα)
+ *   compute   οι πράξεις του walk, (1 + d^2)^-1 και η δύναμη, σε δεδομένα που
+ *             μένουν σε καταχωρητές: καθόλου μνήμη       (G αλληλεπιδράσεις/s)
  *
- * Median of 9 after a warm-up, OpenMP threads p = 1 2 4 8 16 (static blocks).
+ * Διάμεσος 9 εκτελέσεων μετά από προθέρμανση, p = 1 2 4 8 16 (static μπλοκ).
  */
 #include <immintrin.h>
 #include <omp.h>
@@ -28,6 +31,8 @@ static int cmpd(const void *a, const void *b) {
   return (x > y) - (x < y);
 }
 
+/* Τα αποτελέσματα μαζεύονται εδώ και «χρησιμοποιούνται» στο τέλος: αλλιώς ο compiler
+ * θα καταλάβαινε ότι δεν χρειάζονται και θα έσβηνε τους βρόχους. */
 static double sink;
 
 static void bench_read(const double *a, size_t len) {
@@ -44,12 +49,14 @@ static void bench_write_nt(double *a, size_t len) {
   #pragma omp parallel
   {
     #pragma omp for schedule(static) nowait
-    for (size_t k = 0; k < len; k += 4)           /* a is 32-byte aligned, len % 4 == 0 */
+    for (size_t k = 0; k < len; k += 4)           /* a ευθυγραμμισμένο στα 64 bytes, len % 4 == 0 */
       _mm256_stream_pd(a + k, _mm256_set_pd((double)(k + 3), (double)(k + 2), (double)(k + 1), (double)k));
-    _mm_sfence();
+    _mm_sfence();   /* οι non-temporal εγγραφές αυτού του thread έφτασαν στη μνήμη */
   }
 }
-/* Every thread: `per` interactions as in the walk, 4 lanes x 4 chains at once. */
+/* Κάθε thread: `per` αλληλεπιδράσεις όπως στο walk, 4 λωρίδες x 4 αλυσίδες. Κάθε
+ * βήμα μιας αλυσίδας χρειάζεται το προηγούμενο, οπότε μετράμε κυρίως τον χρόνο
+ * αναμονής των διαιρέσεων· γι' αυτό βοηθά και το SMT (16 threads σε 8 πυρήνες). */
 static void bench_compute(long per) {
   double s = 0.0;
   #pragma omp parallel reduction(+:s)
@@ -65,7 +72,7 @@ static void bench_compute(long per) {
         __m256d d2 = _mm256_mul_pd(x[c], x[c]);
         __m256d q = _mm256_div_pd(one, _mm256_add_pd(one, d2));
         f[c] = _mm256_add_pd(f[c], _mm256_mul_pd(_mm256_mul_pd(q, q), x[c]));
-        x[c] = _mm256_add_pd(x[c], q);              /* the next input depends on this one */
+        x[c] = _mm256_add_pd(x[c], q);              /* η επόμενη είσοδος εξαρτάται από αυτήν */
       }
     double t[4];
     for (int c = 0; c < 4; c++) {
@@ -82,7 +89,7 @@ int main(int argc, char **argv) {
   double *a = aligned_alloc(64, len * sizeof *a);
   if (!a) { fprintf(stderr, "out of memory\n"); return 1; }
   memset(a, 0, len * sizeof *a);
-  const long per = 100000000;                        /* interactions per thread */
+  const long per = 100000000;                        /* αλληλεπιδράσεις ανά thread */
   static const int PS[] = {1, 2, 4, 8, 16};
   printf("array %zu MB; median of 9\n", mb);
   printf("threads |  read GB/s | write GB/s | write NT GB/s | compute G/s (x of p=1)\n");
@@ -91,7 +98,7 @@ int main(int argc, char **argv) {
     int p = PS[q];
     omp_set_num_threads(p);
     double t[4][9];
-    for (int r = -1; r < 9; r++) {                  /* r = -1: warm-up */
+    for (int r = -1; r < 9; r++) {                  /* r = -1: προθέρμανση */
       double t0 = now(); bench_read(a, len);      double t1 = now();
       bench_write(a, len);                        double t2 = now();
       bench_write_nt(a, len);                     double t3 = now();

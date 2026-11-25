@@ -1,25 +1,27 @@
-# PDS 2026, Homework 1 -- one binary per version, all in build/.
+# PDS 2026, Homework 1 -- ένα εκτελέσιμο ανά έκδοση, όλα στο build/.
 #
-#   make              build every version that has sources in src/<version>/
+#   make              χτίζει κάθε έκδοση που έχει αρχεία στο src/<έκδοση>/
 #   make seq          build/tsne_seq        (gcc)
 #   make pthreads     build/tsne_pthreads   (gcc -pthread)
 #   make openmp       build/tsne_openmp     (gcc -fopenmp)
 #   make cilk         build/tsne_cilk       (OpenCilk clang -fopencilk)
-#   make info         show the compilers and flags in use
+#   make calibrate    build/calibrate       (τι μπορεί το μηχάνημα)
+#   make info         compilers και σημαίες
 #   make clean
 #
-# Each binary is built from src/common/*.c + src/<version>/*.c + the starter's
-# reader (starter/data.c). The common files are compiled once per version, with
-# that version's compiler and flags.
+# Κάθε εκτελέσιμο = src/common/*.c + src/<έκδοση>/*.c + ο αναγνώστης του starter
+# (starter/data.c). Τα κοινά αρχεία μεταγλωττίζονται χωριστά για κάθε έκδοση, με τον
+# δικό της compiler και τις δικές της σημαίες.
 #
-# Override on the command line, e.g.:  make openmp OPT="-O0 -g"
+# Αλλαγή από τη γραμμή εντολών, π.χ.:  make openmp OPT="-O0 -g"
 
 CC        := gcc
 CILK_HOME ?= /opt/opencilk-3.0.0
 CILKCC    := $(CILK_HOME)/bin/clang
 
 OPT  ?= -O3 -march=native
-# Only for the `#pragma omp simd` lines (the exact O(n^2) sum): no threads.
+# Μόνο για τις γραμμές `#pragma omp simd` (ακριβές O(n^2)): διανυσματοποίηση, όχι threads.
+# Χωρίς αυτό ο compiler τις αγνοεί σιωπηλά.
 SIMD ?= -fopenmp-simd
 WARN ?= -Wall -Wextra
 STD  ?= -std=gnu11
@@ -43,17 +45,18 @@ FLAGS_pthreads := -pthread
 FLAGS_openmp   := -fopenmp
 FLAGS_cilk     := -fopencilk
 
-# Only src/common/bisect.c gets these: they let the compiler use a vector
-# exp/log (glibc's libmvec) in the bisection for beta.
+# Μόνο για το src/common/bisect.c: επιτρέπουν στον compiler διανυσματική exp/log (η
+# libmvec της glibc) στη διχοτόμηση του β. Όχι σε όλο το πρόγραμμα, γιατί η
+# -ffast-math αλλάζει τους κανόνες των πράξεων (π.χ. θεωρεί ότι δεν υπάρχουν άπειρα).
 FAST_seq      := -ffast-math
 FAST_pthreads := -ffast-math
 FAST_openmp   := -ffast-math
 FAST_cilk     := -ffast-math -fveclib=libmvec
 
-# Shared by every version. Remove starter/data.c if you write your own reader.
+# Κοινά για κάθε έκδοση: ο driver, οι έλεγχοι, και ο αναγνώστης αρχείων του starter.
 COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 
-# Versions that have at least one source file: these are what `make` builds.
+# Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
 .PHONY: all info clean calibrate $(VERSIONS)
@@ -62,8 +65,10 @@ ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
 endif
 
-# A version that does not have one of the files of src/seq/ yet uses the
-# sequential one (so a version can be written phase by phase and still run).
+# Ο κανόνας γράφεται μία φορά και επαναλαμβάνεται για κάθε έκδοση ($(1) = seq, openmp...).
+# Όποιο αρχείο του src/seq/ λείπει από μια έκδοση, το παίρνει από το σειριακό: έτσι μια
+# έκδοση γράφεται φάση-φάση και τρέχει από την αρχή. (Τα $$ είναι επειδή το κείμενο
+# περνά δύο φορές από το make.)
 define VERSION_RULES
 SRC_$(1) := $$(COMMON_SRC) $$(wildcard src/$(1)/*.c) \
             $$(filter-out $$(patsubst src/$(1)/%,src/seq/%,$$(wildcard src/$(1)/*.c)),$$(wildcard src/seq/*.c))
@@ -84,7 +89,7 @@ build/$(1)/src/common/bisect.o: CFLAGS += $$(FAST_$(1))
 endef
 $(foreach v,$(VERSIONS),$(eval $(call VERSION_RULES,$(v))))
 
-# What the machine can do (memory bandwidth, arithmetic) against the threads.
+# Τι μπορεί το μηχάνημα (εύρος ζώνης μνήμης, αριθμητική) ανά αριθμό threads.
 calibrate: build/calibrate
 build/calibrate: scripts/calibrate.c
 	@mkdir -p build

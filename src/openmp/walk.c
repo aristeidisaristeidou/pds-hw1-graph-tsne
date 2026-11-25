@@ -1,11 +1,16 @@
-/* walk.c (OpenMP) -- phase 5: the Barnes-Hut walk. See src/common/tsne.h
- * and src/common/bh.h.
+/* walk.c (OpenMP) -- φάση 5: το walk του Barnes-Hut. Βλ. src/common/tsne.h και
+ * src/common/bh.h.
  *
- * Every point on its own; the points in Morton order, so a piece of
- * consecutive points is a piece of the plane, and the thread that takes it
- * finds the same cells in its cache from one point to the next. Points in
- * crowded places walk more cells: OMP_SCHEDULE decides how they are shared
- * (schedule(runtime)). Z: every thread adds its own part (reduction). */
+ * Τα σημεία είναι ανεξάρτητα: το δέντρο μόνο διαβάζεται, και κάθε σημείο γράφει
+ * τη δική του θέση του Frep. Επειδή είναι σε σειρά Morton, ένα κομμάτι διαδοχικών
+ * σημείων είναι ένα κομμάτι του επιπέδου, και το thread που το παίρνει βρίσκει τα
+ * ίδια κελιά στην cache του από το ένα σημείο στο άλλο. Γι' αυτό δίνουμε κομμάτια
+ * και όχι σκόρπια σημεία. Σημεία σε πυκνές περιοχές περπατούν περισσότερα κελιά,
+ * οπότε το μοίρασμα το αποφασίζει το OMP_SCHEDULE (schedule(runtime)).
+ *
+ * Το Z είναι το μόνο που γράφουν όλοι. reduction(+:zsum): κάθε thread αθροίζει σε
+ * δικό του zsum και στο τέλος προστίθενται όλα. Η σειρά των προσθέσεων αλλάζει από
+ * εκτέλεση σε εκτέλεση, γι' αυτό το Z διαφέρει στο τελευταίο ψηφίο (~1e-14). */
 #include "bh.h"
 
 void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z) {
@@ -21,6 +26,7 @@ void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z) {
     Frep[2 * orig + 1] = s.fy;
     zsum += s.z;
   }
+  /* Δεύτερο πέρασμα: το Z είναι γνωστό μόνο τώρα. Ίσο κόστος, άρα static. */
   #pragma omp parallel for schedule(static)
   for (int64_t k = 0; k < 2 * B->n; k++) Frep[k] /= zsum;
   *Z = zsum;

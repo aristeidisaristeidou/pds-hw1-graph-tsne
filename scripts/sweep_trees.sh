@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Sequential comparison of the two quadtrees (walk with quads) over their settings.
+# Σειριακή σύγκριση των δύο quadtrees (walk με quads) σε όλες τις ρυθμίσεις τους.
 #
-#   scripts/sweep_trees.sh <graph> [reps]        (from the root of the repository)
+#   scripts/sweep_trees.sh <graph> [reps]        (από τη ρίζα του repository)
 #
-# Writes results/timings/trees_quads_seq_<graph>.csv, one line per setting.
-# Times are medians over `reps` whole runs after a warm-up (default 5), in ms.
+# Γράφει results/timings/trees_quads_seq_<graph>.csv, μία γραμμή ανά ρύθμιση.
+# Χρόνοι: διάμεσοι από `reps` ολόκληρες εκτελέσεις μετά από προθέρμανση
+# (προεπιλογή 5), σε ms.
 #
-#   fixed    : L = 6..10 (grid 2^L x 2^L), m = 8 16 32 64
-#              (m: cells of at most m points are summed directly)
-#   adaptive : m = 8 16 32 64 (leaf capacity), D = 16 levels
+#   fixed    : L = 6..10 (πλέγμα 2^L x 2^L), m = 8 16 32 64
+#              (m: κελιά με το πολύ m σημεία αθροίζονται απευθείας)
+#   adaptive : m = 8 16 32 64 (χωρητικότητα φύλλου), D = 16 επίπεδα
 #
-# (results/timings/trees_seq_<graph>.csv came from the earlier version of this
-# script, commit 93542cb: one walk per tree, each phase repeated in a row.)
+# (Το results/timings/trees_seq_<graph>.csv βγήκε από παλιότερη έκδοση αυτού του
+# script, commit 93542cb: ένα walk ανά δέντρο, κάθε φάση επαναλαμβανόμενη στη σειρά.)
 set -eu
 graph=${1:?usage: scripts/sweep_trees.sh <graph> [reps] [--prediction-written]}
 reps=${2:-5}
 
-# coPapersDBLP must not be timed before its times have been predicted from
-# the other two graphs (the statement asks: predict, then measure).
+# Το coPapersDBLP δεν έπρεπε να χρονομετρηθεί πριν προβλεφθούν οι χρόνοι του από τα
+# άλλα δύο (η εκφώνηση ζητά: πρόβλεψη, μετά μέτρηση). Η πρόβλεψη γράφτηκε (4f3e611).
 if [ "$graph" = coPapersDBLP ] && [ "${3:-}" != --prediction-written ]; then
   echo "coPapersDBLP: write the prediction in NOTES.md first, then add --prediction-written" >&2
   exit 1

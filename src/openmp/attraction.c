@@ -1,6 +1,9 @@
-/* attraction.c (OpenMP) -- phase 2: the attraction. See src/common/tsne.h.
- * Every row reads Y and writes only its own two entries of Fattr: no two
- * threads write the same place. A row costs about its degree. */
+/* attraction.c (OpenMP) -- φάση 2: η έλξη. Βλ. src/common/tsne.h.
+ *
+ * Κάθε γραμμή διαβάζει τον Y (κοινός, μόνο ανάγνωση) και γράφει μόνο τις δύο
+ * δικές της θέσεις του Fattr: δύο threads δεν γράφουν ποτέ στην ίδια θέση, οπότε
+ * δεν χρειάζεται κανένα κλείδωμα. Το κόστος μιας γραμμής είναι περίπου ο βαθμός
+ * της, άρα το μόνο ζήτημα είναι το μοίρασμα (split.h). */
 #include "kernels.h"
 #include "split.h"
 

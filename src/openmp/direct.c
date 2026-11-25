@@ -1,12 +1,17 @@
-/* direct.c (OpenMP) -- the exact repulsion, O(n^2). See src/common/tsne.h.
+/* direct.c (OpenMP) -- η ακριβής άπωση, O(n^2). Βλ. src/common/tsne.h.
  *
- * Every pair once (direct_pairs_row in bh.h): row i also gives the opposite
- * force to every k > i, so two threads could write the same gx[k]. Every
- * thread therefore has its own force arrays, added together at the end.
- * Row i has n-i-1 pairs: the rows get shorter, so they are handed out in
- * small pieces to whoever is free (dynamic), not in equal blocks.
- * Measured (prototype, k49_norm_10NN, 16 threads): 59 ms, against 72 ms for
- * "every point against all", which needs no extra arrays. */
+ * Κάθε ζεύγος μία φορά (direct_pairs_row, bh.h). Η δυσκολία: η γραμμή i δίνει την
+ * αντίθετη δύναμη και σε κάθε k > i, άρα δύο threads μπορεί να γράψουν στο ίδιο
+ * gx[k] ταυτόχρονα (race condition). Η λύση εδώ: κάθε thread έχει τους ΔΙΚΟΥΣ ΤΟΥ
+ * πίνακες δυνάμεων, και στο τέλος τους προσθέτουμε όλους. Κοστίζει μνήμη 2n ανά
+ * thread, αλλά κανένα κλείδωμα ή atomic μέσα στον εσωτερικό βρόχο.
+ *
+ * Η γραμμή i έχει n-i-1 ζεύγη: οι πρώτες είναι μακριές, οι τελευταίες σχεδόν
+ * άδειες. Με ίσα μπλοκ το πρώτο thread θα είχε τη μεγαλύτερη δουλειά, οπότε τις
+ * δίνουμε λίγες-λίγες σε όποιον είναι ελεύθερος (dynamic).
+ *
+ * Πρωτότυπο (k49_norm_10NN, 16 threads): 59 ms, έναντι 72 για το «κάθε σημείο με
+ * όλα», που δεν θέλει επιπλέον πίνακες. */
 #include "bh.h"
 #include <omp.h>
 #include <stdio.h>
@@ -16,12 +21,13 @@
 void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *Z) {
   int p = omp_get_max_threads();
   double *x = malloc((size_t)n * sizeof *x), *y = malloc((size_t)n * sizeof *y);
-  double *g = calloc((size_t)p * 2 * (size_t)n, sizeof *g);   /* thread t: gx, gy */
+  double *g = calloc((size_t)p * 2 * (size_t)n, sizeof *g);   /* thread t: gx, μετά gy */
   if (!x || !y || !g) { fprintf(stderr, "direct: out of memory\n"); exit(1); }
   #pragma omp parallel for schedule(static)
   for (int64_t i = 0; i < n; i++) { x[i] = Y[2 * i]; y[i] = Y[2 * i + 1]; }
 
   double zsum = 0.0;
+  /* num_threads(p): ακριβώς όσα threads έχουν πίνακα στο g. */
   #pragma omp parallel num_threads(p) reduction(+:zsum)
   {
     double *gx = g + (size_t)omp_get_thread_num() * 2 * (size_t)n, *gy = gx + n;
@@ -33,9 +39,10 @@ void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *
       zsum += s.z;
     }
   }
-  zsum *= 2.0;                          /* every pair counts in both directions */
+  zsum *= 2.0;                          /* κάθε ζεύγος μετρά και προς τις δύο μεριές */
   #pragma omp parallel for schedule(static)
   for (int64_t i = 0; i < n; i++) {
+    /* Το σημείο i: άθροισμα πάνω στους πίνακες όλων των threads. */
     double fx = 0.0, fy = 0.0;
     for (int t = 0; t < p; t++) {
       fx += g[(size_t)t * 2 * n + i];

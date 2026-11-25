@@ -1,17 +1,14 @@
-/* tree_adaptive.c (OpenMP) -- phases 3-4 with the adaptive quadtree.
- * The same tree as the sequential version (src/seq/tree_adaptive.c), built
- * in parallel. See src/common/tsne.h for the layout (quads).
+/* tree_adaptive.c (OpenMP) -- φάσεις 3-4 με το adaptive quadtree.
+ * Βγάζει ακριβώς το ίδιο δέντρο με τη σειριακή έκδοση (src/seq/tree_adaptive.c,
+ * εκεί εξηγείται η ιδέα), χτισμένο παράλληλα. Η διάταξη των quads: tsne.h.
  *
- * Build:   1. bounding square (min/max reduction)
- *          2. Morton keys, every point on its own
- *          3. radix sort: every thread counts its own block of keys into its
- *             own histogram, then moves its block (stable: same order as the
- *             sequential sort)
- *          4. the points in sorted order
- *          5. the quads level by level: how many new quads every quad of the
- *             level makes, a prefix sum gives where they go, then all of them
- *             are filled at once
- * Centers: level by level from the bottom, the quads of a level at once.
+ * Κατασκευή: 1. το τετράγωνο των σημείων (reduction με min/max)
+ *            2. τα κλειδιά Morton, κάθε σημείο μόνο του
+ *            3. radix sort: κάθε thread μετρά το δικό του μπλοκ κλειδιών σε δικό
+ *               του ιστόγραμμα, και μετά μετακινεί το μπλοκ του
+ *            4. τα σημεία στη νέα σειρά
+ *            5. τα quads, επίπεδο προς επίπεδο
+ * Κέντρα:    επίπεδο προς επίπεδο από κάτω, όλα τα quads ενός επιπέδου μαζί
  */
 #include "bh.h"
 #include <omp.h>
@@ -21,14 +18,18 @@
 
 #define RADIX_BITS 11
 #define RADIX      (1 << RADIX_BITS)
-#define PAR_MIN    256      /* a level with fewer quads is done by one thread */
+#define PAR_MIN    256      /* επίπεδο με λιγότερα quads: το κάνει ένα thread, γιατί το
+                             * άνοιγμα παράλληλου τμήματος θα κόστιζε πιο πολύ */
 
+/* Μνήμη ευθυγραμμισμένη στα 64 bytes (βλ. src/seq/tree_fixed.c). */
 static void *xmalloc(size_t bytes) {
   void *p = aligned_alloc(64, (bytes + 63) / 64 * 64);
   if (!p) { fprintf(stderr, "tree_adaptive: out of memory\n"); exit(1); }
   return p;
 }
 
+/* Όπως η bounding_square του bh.h: κάθε thread βρίσκει τα min/max του κομματιού του
+ * και το reduction κρατά το μικρότερο και το μεγαλύτερο από όλα. */
 static void par_bounding_square(const double *Y, int64_t n, double *x0, double *y0, double *side) {
   double xmin = Y[0], xmax = Y[0], ymin = Y[1], ymax = Y[1];
   #pragma omp parallel for schedule(static) reduction(min:xmin, ymin) reduction(max:xmax, ymax)
@@ -44,11 +45,19 @@ static void par_bounding_square(const double *Y, int64_t n, double *x0, double *
   *side = s > 0.0 ? s : 1.0;
 }
 
-/* Radix sort, 11 bits per pass, all passes in one parallel region. Thread t
- * owns the keys lo .. hi-1 and the histogram hist[t]. After counting, one
- * thread turns the histograms into starting places: for every digit, thread
- * 0's keys first, then thread 1's, ... so every thread can then move its own
- * keys without asking anyone. Returns which buffer holds the result. */
+/* Παράλληλο radix sort, 11 bits ανά πέρασμα (η σειριακή ιδέα: src/seq). Όλα τα
+ * περάσματα σε ένα παράλληλο τμήμα, για να μην ανοίγει και κλείνει κάθε φορά.
+ *
+ * Το thread t έχει τα κλειδιά lo ... hi-1 και το δικό του ιστόγραμμα hist[t].
+ * Σε κάθε πέρασμα:
+ *   α. κάθε thread μετρά τα δικά του κλειδιά ανά ψηφίο·
+ *   β. ένα thread μετατρέπει τα ιστογράμματα σε αρχικές θέσεις. Η σειρά του διπλού
+ *      βρόχου είναι το ουσιώδες: για κάθε ψηφίο, πρώτα τα κλειδιά του thread 0,
+ *      μετά του 1, κ.ο.κ. Έτσι κάθε thread έχει δικές του θέσεις για κάθε ψηφίο
+ *      (κανείς δεν γράφει πάνω σε άλλον), και η ταξινόμηση μένει ευσταθής, άρα ίδια
+ *      με τη σειριακή όσα threads κι αν έχουμε·
+ *   γ. κάθε thread μετακινεί τα κλειδιά του, χωρίς να ρωτά κανέναν.
+ * Επιστρέφει ποιος από τους δύο πίνακες έχει το αποτέλεσμα. */
 static int radix_sort(atree_t *T, int64_t n, int keybits) {
   int passes = (keybits + RADIX_BITS - 1) / RADIX_BITS;
   #pragma omp parallel
@@ -64,7 +73,7 @@ static int radix_sort(atree_t *T, int64_t n, int keybits) {
       int32_t *id2 = T->ibuf[1 - src];
       memset(h, 0, RADIX * sizeof *h);
       for (int64_t i = lo; i < hi; i++) h[(k[i] >> shift) & (RADIX - 1)]++;
-      #pragma omp barrier
+      #pragma omp barrier                     /* όλα τα ιστογράμματα έτοιμα */
       #pragma omp single
       {
         int64_t sum = 0;
@@ -73,19 +82,20 @@ static int radix_sort(atree_t *T, int64_t n, int keybits) {
             int64_t *c = &T->hist[(size_t)u * RADIX + b];
             int64_t v = *c; *c = sum; sum += v;
           }
-      }                                       /* (single ends with a barrier) */
+      }                                       /* (το single τελειώνει με φράγμα) */
       for (int64_t i = lo; i < hi; i++) {
         int64_t q = h[(k[i] >> shift) & (RADIX - 1)]++;
         k2[q] = k[i];
         id2[q] = id[i];
       }
-      #pragma omp barrier                     /* the next pass reads k2 */
+      #pragma omp barrier                     /* το επόμενο πέρασμα διαβάζει τον k2 */
     }
   }
   return passes & 1;
 }
 
-/* The first position in lo .. hi-1 whose 2 bits at `shift` are >= q. */
+/* Η πρώτη θέση στο lo ... hi-1 όπου τα 2 bits στη θέση `shift` είναι >= q: πού
+ * αρχίζει το παιδί q (δυαδική αναζήτηση, τα κλειδιά είναι ταξινομημένα). */
 static int32_t first_with_digit(const uint64_t *key, int32_t lo, int32_t hi, int shift, uint64_t q) {
   while (lo < hi) {
     int32_t mid = lo + (hi - lo) / 2;
@@ -95,8 +105,10 @@ static int32_t first_with_digit(const uint64_t *key, int32_t lo, int32_t hi, int
   return lo;
 }
 
-/* Quad `at`: the four children of the cell (of level `level` - 1) holding
- * the points lo .. lo+count-1, split by the next two bits of the key. */
+/* Γεμίζει το quad `at`: τα τέσσερα παιδιά του κελιού (επιπέδου `level` - 1) με τα
+ * σημεία lo ... lo+count-1, χωρισμένα από τα επόμενα δύο bits του κλειδιού.
+ * Η θέση `at` δίνεται απ' έξω (στο σειριακό είναι «το τέλος του πίνακα»), ώστε
+ * πολλά threads να γεμίζουν διαφορετικά quads ταυτόχρονα. */
 static void fill_quad(atree_t *T, int64_t at, int32_t lo, int32_t count, int level) {
   bhquad_t *Q = &T->bh.quad[at];
   int shift = 2 * (T->D - level);
@@ -123,6 +135,9 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
     T->capacity = 1024;
     B->quad = xmalloc((size_t)T->capacity * sizeof *B->quad);
   }
+  /* Ένα ιστόγραμμα ανά thread, 16 KB το καθένα (πολλαπλάσιο των 64 bytes, σε
+   * ευθυγραμμισμένη μνήμη): δύο threads δεν γράφουν ποτέ στην ίδια γραμμή cache,
+   * δηλαδή δεν υπάρχει false sharing. */
   if (T->hist_threads < p) {
     free(T->hist);
     T->hist = xmalloc((size_t)p * RADIX * sizeof *T->hist);
@@ -132,7 +147,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   T->m = m; T->D = D;
   par_bounding_square(Y, n, &B->x0, &B->y0, &B->side);
 
-  /* 1. Keys, sort, and the points in sorted order. */
+  /* 1. Κλειδιά, ταξινόμηση, και τα σημεία στη νέα σειρά. */
   int64_t gmax = ((int64_t)1 << D) - 1;
   double scale = (double)(gmax + 1) / B->side;
   #pragma omp parallel for schedule(static)
@@ -151,7 +166,16 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   }
   for (int k = 0; k < 4; k++) B->xs[n + k] = B->ys[n + k] = 0.0;
 
-  /* 2. The quads, one level at a time: quads lo .. hi-1 are the level. */
+  /* 2. Τα quads, ένα επίπεδο τη φορά: το επίπεδο είναι τα quads lo ... hi-1.
+   *
+   * Στο σειριακό κάθε νέο quad μπαίνει «στο τέλος του πίνακα». Με πολλά threads
+   * αυτό θα ήταν ένας κοινός μετρητής, και η σειρά θα άλλαζε κάθε φορά. Αντί γι'
+   * αυτό, τρία βήματα ανά επίπεδο:
+   *   α. κάθε quad μετρά πόσα από τα παιδιά του θα σπάσουν (παράλληλα)·
+   *   β. prefix sum: πού αρχίζουν τα νέα quads του καθενός (σειριακά, φθηνό)·
+   *   γ. όλα γεμίζουν τα νέα τους quads, σε γνωστές και ξένες μεταξύ τους θέσεις
+   *      (παράλληλα).
+   * Το αποτέλεσμα είναι ακριβώς ο πίνακας του σειριακού. */
   B->nquad = 0;
   T->nlev = 0;
   if (B->root_leaf) return;
@@ -165,7 +189,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
       T->split_cap = 2 * len;
       T->split = xmalloc((size_t)T->split_cap * sizeof *T->split);
     }
-    /* How many children of every quad get a quad of their own. */
+    /* α. Πόσα παιδιά κάθε quad αποκτούν δικό τους quad. */
     #pragma omp parallel for schedule(static) if (len >= PAR_MIN)
     for (int64_t k = lo; k < hi; k++) {
       const bhquad_t *Q = &B->quad[k];
@@ -173,13 +197,15 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
       for (int c = 0; c < 4; c++) s += (Q->count[c] > m && Q->level < D);
       T->split[k - lo] = s;
     }
-    /* Where they go: after the level, in the order of their parents. */
+    /* β. Πού πάνε: μετά το τέλος του επιπέδου, με τη σειρά των γονιών τους. */
     int64_t total = 0;
     for (int64_t k = 0; k < len; k++) {
       int32_t v = T->split[k];
       T->split[k] = (int32_t)total;
       total += v;
     }
+    /* Ξέρουμε πλέον πόσα νέα quads έρχονται: μεγαλώνουμε τον πίνακα ΤΩΡΑ, πριν
+     * γράψουν τα threads, γιατί μετά δεν επιτρέπεται να μετακινηθεί. */
     if (hi + total > T->capacity) {
       while (hi + total > T->capacity) T->capacity *= 2;
       bhquad_t *q = xmalloc((size_t)T->capacity * sizeof *q);
@@ -187,6 +213,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
       free(B->quad);
       B->quad = q;
     }
+    /* γ. Τα νέα quads. */
     #pragma omp parallel for schedule(static) if (len >= PAR_MIN)
     for (int64_t k = lo; k < hi; k++) {
       bhquad_t *Q = &B->quad[k];
@@ -203,13 +230,15 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
     }
     lo = hi;
     hi += total;
-    T->lev[++T->nlev] = lo;
+    T->lev[++T->nlev] = lo;           /* τα σύνορα των επιπέδων, για τα κέντρα */
   }
-  B->nquad = hi;                     /* T->lev[T->nlev] == nquad */
+  B->nquad = hi;                     /* ισχύει T->lev[T->nlev] == nquad */
 }
 
-/* Phase 4: a level needs the level below it, so the levels go one after
- * the other from the bottom; the quads of one level are independent. */
+/* Φάση 4: ένα επίπεδο χρειάζεται έτοιμο το από κάτω του, οπότε τα επίπεδα γίνονται
+ * το ένα μετά το άλλο, από κάτω προς τα πάνω. Μέσα σε ένα επίπεδο τα quads είναι
+ * ανεξάρτητα. Ο σειριακός βρόχος «από το τέλος προς την αρχή» δεν κόβεται σε
+ * κομμάτια όπως είναι, γι' αυτό κρατήσαμε τα σύνορα των επιπέδων (lev). */
 void atree_centers(atree_t *T) {
   bhtree_t *B = &T->bh;
   for (int l = T->nlev - 1; l >= 0; l--) {
@@ -221,7 +250,7 @@ void atree_centers(atree_t *T) {
         if (Q->next[c] < 0) {
           center_of_points(B->xs, B->ys, Q->start[c], Q->count[c], &Q->cx[c], &Q->cy[c]);
         } else {
-          int32_t cnt;
+          int32_t cnt;                   /* δεν χρειάζεται: το πλήθος είναι ήδη γνωστό */
           merge_children(&B->quad[Q->next[c]], &cnt, &Q->cx[c], &Q->cy[c]);
         }
       }

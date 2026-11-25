@@ -1,22 +1,37 @@
-/* tree_adaptive.c (sequential) -- phases 3-4 with an adaptive quadtree.
- * See src/common/tsne.h for the layout (quads) and src/common/bh.h. */
+/* tree_adaptive.c (σειριακό) -- φάσεις 3-4 με adaptive quadtree.
+ * Η διάταξη (quads) εξηγείται στο src/common/tsne.h, τα κοινά κομμάτια στο bh.h.
+ *
+ * Η ιδέα: ταξινομούμε τα σημεία κατά κλειδί Morton. Μετά, τα σημεία κάθε κελιού
+ * είναι ένα συνεχόμενο κομμάτι, και το σπάσιμο ενός κελιού στα τέσσερα παιδιά
+ * του είναι απλώς τρία σύνορα μέσα σε αυτό το κομμάτι. Κανένα σημείο δεν
+ * ξαναμετακινείται όσο χτίζεται το δέντρο. */
 #include "bh.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define RADIX_BITS 11
-#define RADIX      (1 << RADIX_BITS)
+#define RADIX_BITS 11                 /* 11 bits ανά πέρασμα: τα 32 bits του κλειδιού */
+#define RADIX      (1 << RADIX_BITS)  /* (D = 16) βγαίνουν σε 3 περάσματα            */
 
+/* Μνήμη ευθυγραμμισμένη στα 64 bytes (βλ. το ίδιο στο tree_fixed.c). */
 static void *xmalloc(size_t bytes) {
   void *p = aligned_alloc(64, (bytes + 63) / 64 * 64);
   if (!p) { fprintf(stderr, "tree_adaptive: out of memory\n"); exit(1); }
   return p;
 }
 
-/* Sort the points by key: a radix sort, 11 bits at a time from the lowest.
- * Every pass is a counting sort that keeps the order of equal digits. The
- * result is in kbuf[which], ibuf[which]; returns which. */
+/* Ταξινόμηση των σημείων κατά κλειδί: radix sort, 11 bits («ψηφίο») τη φορά, από
+ * τα χαμηλότερα προς τα υψηλότερα. Κάθε πέρασμα είναι ένα counting sort:
+ * μετράμε πόσα κλειδιά έχουν κάθε ψηφίο, το prefix sum λέει πού αρχίζει κάθε
+ * ψηφίο, και μοιράζουμε τα κλειδιά στις θέσεις τους.
+ *
+ * Γιατί δουλεύει από τα χαμηλά προς τα υψηλά: κάθε πέρασμα είναι «ευσταθές»,
+ * δηλαδή όσα έχουν ίδιο ψηφίο κρατούν τη σειρά που είχαν. Έτσι το αποτέλεσμα των
+ * προηγούμενων περασμάτων δεν χαλάει, απλώς γίνεται δευτερεύον κριτήριο.
+ *
+ * Τα κλειδιά πηγαινοέρχονται ανάμεσα σε δύο πίνακες. Επιστρέφει σε ποιον από
+ * τους δύο (0 ή 1) κατέληξε το αποτέλεσμα. Μαζί με το κλειδί μετακινείται και ο
+ * αριθμός του σημείου (ibuf), ώστε να ξέρουμε ποιο σημείο είναι. */
 static int radix_sort(uint64_t *kbuf[2], int32_t *ibuf[2], int64_t n, int keybits) {
   int src = 0;
   for (int shift = 0; shift < keybits; shift += RADIX_BITS) {
@@ -27,6 +42,7 @@ static int radix_sort(uint64_t *kbuf[2], int32_t *ibuf[2], int64_t n, int keybit
     int64_t pos[RADIX];
     memset(pos, 0, sizeof pos);
     for (int64_t i = 0; i < n; i++) pos[(k[i] >> shift) & (RADIX - 1)]++;
+    /* Από πλήθη σε αρχικές θέσεις (prefix sum). */
     int64_t sum = 0;
     for (int b = 0; b < RADIX; b++) { int64_t c = pos[b]; pos[b] = sum; sum += c; }
     for (int64_t i = 0; i < n; i++) {
@@ -39,8 +55,9 @@ static int radix_sort(uint64_t *kbuf[2], int32_t *ibuf[2], int64_t n, int keybit
   return src;
 }
 
-/* The first position in lo .. hi-1 whose 2 bits at `shift` are >= q
- * (the keys in that range are sorted and agree above those bits). */
+/* Η πρώτη θέση στο lo ... hi-1 όπου τα 2 bits στη θέση `shift` είναι >= q, δηλαδή
+ * πού αρχίζει το παιδί q. Δυαδική αναζήτηση: τα κλειδιά του κελιού είναι
+ * ταξινομημένα και συμφωνούν στα πιο πάνω bits, άρα αυτά τα 2 bits μόνο αυξάνουν. */
 static int32_t first_with_digit(const uint64_t *key, int32_t lo, int32_t hi, int shift, uint64_t q) {
   while (lo < hi) {
     int32_t mid = lo + (hi - lo) / 2;
@@ -50,10 +67,13 @@ static int32_t first_with_digit(const uint64_t *key, int32_t lo, int32_t hi, int
   return lo;
 }
 
-/* A new quad: the four children of the cell of level `level` - 1 that holds
- * the points lo .. lo+count-1, split by the next two bits of the key. */
+/* Ένα νέο quad στο τέλος του πίνακα: τα τέσσερα παιδιά του κελιού (επιπέδου
+ * `level` - 1) που έχει τα σημεία lo ... lo+count-1. Τα χωρίζουν τα επόμενα δύο
+ * bits του κλειδιού: 00, 01, 10, 11. */
 static void new_quad(atree_t *T, int32_t lo, int32_t count, int level) {
   bhtree_t *B = &T->bh;
+  /* Ο πίνακας γέμισε: διπλάσιος, με αντιγραφή. Δεν ξέρουμε από πριν πόσα quads
+   * θα βγουν· με τον διπλασιασμό οι αντιγραφές είναι συνολικά λίγες. */
   if (B->nquad == T->capacity) {
     T->capacity *= 2;
     bhquad_t *q = xmalloc((size_t)T->capacity * sizeof *q);
@@ -63,7 +83,7 @@ static void new_quad(atree_t *T, int32_t lo, int32_t count, int level) {
   }
   bhquad_t *Q = &B->quad[B->nquad++];
   int shift = 2 * (T->D - level);
-  int32_t cut[5];
+  int32_t cut[5];                       /* το παιδί c έχει τα σημεία cut[c] ... cut[c+1]-1 */
   cut[0] = lo; cut[4] = lo + count;
   for (int q = 1; q < 4; q++) cut[q] = first_with_digit(T->key, cut[q - 1], cut[4], shift, (uint64_t)q);
   Q->level = level;
@@ -73,8 +93,9 @@ static void new_quad(atree_t *T, int32_t lo, int32_t count, int level) {
   }
 }
 
-/* Phase 3: sort the points by their Morton key at the deepest level D, then
- * create the quads level by level: the quad array is also the queue. */
+/* Φάση 3: ταξινόμηση των σημείων κατά το κλειδί τους στο βαθύτερο επίπεδο D, και
+ * μετά τα quads επίπεδο προς επίπεδο. Δεν χρειάζεται ξεχωριστή ουρά: ο ίδιος ο
+ * πίνακας των quads είναι η ουρά (διαβάζουμε από την αρχή, προσθέτουμε στο τέλος). */
 void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   bhtree_t *B = &T->bh;
   if (!B->xs) {
@@ -91,7 +112,8 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   T->m = m; T->D = D;
   bounding_square(Y, n, &B->x0, &B->y0, &B->side);
 
-  /* 1. Keys, sort, and the points in sorted order. */
+  /* 1. Κλειδιά, ταξινόμηση, και τα σημεία αντιγραμμένα στη νέα σειρά. Η αντιγραφή
+   *    αξίζει: το walk διαβάζει τα σημεία ενός φύλλου συνεχόμενα. */
   int64_t gmax = ((int64_t)1 << D) - 1;
   double scale = (double)(gmax + 1) / B->side;
   for (int64_t i = 0; i < n; i++) {
@@ -108,14 +130,16 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   }
   for (int k = 0; k < 4; k++) B->xs[n + k] = B->ys[n + k] = 0.0;
 
-  /* 2. The quads. A child with more than m points, above level D, gets a
-   * quad of its own at the end of the array. */
+  /* 2. Τα quads. Ένα παιδί με πάνω από m σημεία, που δεν έφτασε στο επίπεδο D,
+   *    αποκτά δικό του quad στο τέλος του πίνακα. Το nquad μεγαλώνει όσο τρέχει
+   *    ο βρόχος· σταματά όταν κανένα παιδί δεν θέλει άλλο σπάσιμο. */
   B->nquad = 0;
   if (B->root_leaf) return;
   new_quad(T, 0, (int32_t)n, 1);
   for (int64_t k = 0; k < B->nquad; k++) {
     for (int c = 0; c < 4; c++) {
-      bhquad_t *Q = &B->quad[k];               /* again: new_quad may move the array */
+      bhquad_t *Q = &B->quad[k];               /* κάθε φορά από την αρχή: η new_quad μπορεί
+                                                * να μετέφερε τον πίνακα αλλού στη μνήμη */
       if (Q->count[c] > m && Q->level < D) {
         Q->next[c] = (int32_t)B->nquad;
         new_quad(T, Q->start[c], Q->count[c], Q->level + 1);
@@ -126,8 +150,9 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   }
 }
 
-/* Phase 4: the children of a quad come after it, so one loop from the end
- * meets every quad after the quads of its children. */
+/* Φάση 4: τα παιδιά ενός quad βρίσκονται πάντα μετά από αυτό. Άρα, αν πάμε από το
+ * τέλος προς την αρχή, κάθε quad βρίσκει έτοιμα τα κέντρα των παιδιών του, χωρίς
+ * αναδρομή. Φύλλο (next < 0): από τα σημεία του. Αλλιώς: από τα παιδιά του. */
 void atree_centers(atree_t *T) {
   bhtree_t *B = &T->bh;
   for (int64_t k = B->nquad - 1; k >= 0; k--) {
@@ -136,7 +161,7 @@ void atree_centers(atree_t *T) {
       if (Q->next[c] < 0) {
         center_of_points(B->xs, B->ys, Q->start[c], Q->count[c], &Q->cx[c], &Q->cy[c]);
       } else {
-        int32_t cnt;
+        int32_t cnt;                     /* δεν χρειάζεται: το πλήθος είναι ήδη γνωστό */
         merge_children(&B->quad[Q->next[c]], &cnt, &Q->cx[c], &Q->cy[c]);
       }
     }

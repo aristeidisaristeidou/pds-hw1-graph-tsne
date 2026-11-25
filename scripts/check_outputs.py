@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Compare the saved results with the reference values.
+"""Σύγκριση των αποθηκευμένων αποτελεσμάτων με τις τιμές αναφοράς.
 
-    python3 scripts/check_outputs.py [results/outputs] [other_directory]
+    python3 scripts/check_outputs.py [results/outputs] [άλλος_φάκελος]
 
-Reads <dir>/<graph>.{beta,Fattr,Frep}.bin (raw doubles) and <graph>.Z.txt for
-every graph found there, and data/<graph>-ref.mat. With a second directory,
-also prints how far its results are from those of the first (two versions of
-the code must agree).
+Διαβάζει <dir>/<graph>.{beta,Fattr,Frep}.bin (doubles όπως στη μνήμη) και
+<graph>.Z.txt για κάθε γράφημα που βρίσκει εκεί, και το data/<graph>-ref.mat. Με
+δεύτερο φάκελο τυπώνει και πόσο απέχουν τα αποτελέσματά του από του πρώτου (δύο
+εκδόσεις του κώδικα πρέπει να συμφωνούν).
 
-Errors, as in the statement: beta is max|x - ref|; Fattr and Frep are
-max|x - ref| / max|ref|; Z is |Z - Zref| / Zref.
+Σφάλματα όπως στην εκφώνηση: beta max|x - ref|, Fattr και Frep
+max|x - ref| / max|ref|, Z |Z - Zref| / Zref.
 """
 import glob
 import os
@@ -19,6 +19,7 @@ import h5py
 import numpy as np
 
 
+# Τα αποτελέσματα μιας έκδοσης για ένα γράφημα (ό,τι έγραψε η save_outputs).
 def load(directory, graph):
     path = os.path.join(directory, graph)
     return {
@@ -29,12 +30,13 @@ def load(directory, graph):
     }
 
 
+# Οι τιμές αναφοράς. Τα .mat είναι v7.3 (HDF5), γι' αυτό h5py και όχι scipy.
 def load_ref(graph):
     with h5py.File(f"data/{graph}-ref.mat", "r") as f:
         ref = {"beta": f["beta"][:].ravel(), "Z": float(f["Z"][:].ravel()[0])}
         for name in ("Fattr", "Frep"):
             a = f[name][:]
-            ref[name] = a if a.shape[1] == 2 else a.T     # one row per point
+            ref[name] = a if a.shape[1] == 2 else a.T     # μία γραμμή ανά σημείο
     return ref
 
 

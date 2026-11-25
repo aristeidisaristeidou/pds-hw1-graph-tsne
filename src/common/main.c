@@ -1,26 +1,28 @@
-/* main.c -- the driver, the same for every version.
+/* main.c -- ο driver, ο ίδιος για όλες τις εκδόσεις.
  *
  *   ./build/tsne_<version> data/<graph> [-t reps] [-tree fixed|adaptive]
  *        [-L levels] [-m points] [-D depth] [-theta angle] [-direct] [-o directory]
  *
- * Reads the graph, the given state Y0 and the reference values, computes the
- * gradient, and compares with the reference.
+ * Διαβάζει το γράφημα, το δοσμένο Y0 και τις τιμές αναφοράς (ref), υπολογίζει το
+ * gradient και συγκρίνει με το ref.
  *
- * Times (-t reps): the whole computation, every phase in its order, runs once
- * to warm up (it allocates and first touches the memory), then `reps` times;
- * for every phase the median and the minimum over the reps are printed.
- * Whole runs, not one phase many times in a row: every phase then finds in
- * the caches what the phase before it left there, as in a real run (the
- * fixed tree's build on com-Amazon: 8 ms one phase in a row, 18 ms in a run).
- * Without -t: one run, no times.
+ * Χρόνοι (-t reps): ολόκληρος ο υπολογισμός, όλες οι φάσεις με τη σειρά τους,
+ * τρέχει μία φορά για προθέρμανση (εκεί δεσμεύεται και «αγγίζεται» πρώτη φορά η
+ * μνήμη, που κοστίζει πολύ) και μετά `reps` φορές. Τυπώνονται ο διάμεσος και το
+ * ελάχιστο κάθε φάσης.
  *
- *   -tree fixed    : grid of 2^L x 2^L leaves; a cell with at most m points
- *                    is summed directly instead of being opened
- *   -tree adaptive : leaves of at most m points, at most D levels
- *   -theta         : instead of the theta of the data (0: the exact sum)
- *   -direct        : also the exact repulsion, O(n^2), and how far Barnes-Hut
- *                    is from it
- *   -o directory   : save beta, Fattr, Frep (raw doubles) and Z (text) there
+ * Γιατί ολόκληρες εκτελέσεις και όχι η ίδια φάση πολλές φορές στη σειρά: έτσι κάθε
+ * φάση βρίσκει στις caches ό,τι της άφησε η προηγούμενη, όπως σε πραγματική
+ * εκτέλεση. Αλλιώς βρίσκει τα δικά της δεδομένα έτοιμα και φαίνεται ταχύτερη απ'
+ * ό,τι είναι (κατασκευή του fixed στο com-Amazon: 8 ms στη σειρά, 18 στ' αλήθεια).
+ * Χωρίς -t: μία εκτέλεση, χωρίς χρόνους.
+ *
+ *   -tree fixed    : πλέγμα 2^L x 2^L φύλλων· ένα κελί με το πολύ m σημεία
+ *                    αθροίζεται απευθείας αντί να ανοίξει
+ *   -tree adaptive : φύλλα με το πολύ m σημεία, το πολύ D επίπεδα
+ *   -theta         : αντί για το theta των δεδομένων (0: το ακριβές άθροισμα)
+ *   -direct        : και η ακριβής άπωση O(n^2), και πόσο απέχει το Barnes-Hut
+ *   -o directory   : αποθήκευση των beta, Fattr, Frep (.bin) και Z (.txt)
  */
 #include "tsne.h"
 #include "data.h"
@@ -30,18 +32,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* malloc που σταματά το πρόγραμμα αν δεν υπάρχει μνήμη. */
 static void *alloc(size_t count, size_t size) {
   void *p = malloc(count * size);
   if (!p) { fprintf(stderr, "out of memory\n"); exit(1); }
   return p;
 }
 
+/* Οι φάσεις που χρονομετρούνται. Το NPHASE, τελευταίο, βγαίνει ίσο με το πλήθος τους. */
 enum { T_COND, T_SYM, T_ATTR, T_BUILD, T_CENTERS, T_WALK, T_GRAD, NPHASE };
 static const char *PHASE[NPHASE] = {
   "P: beta and p_j|i", "P: symmetrize", "attraction",
   "tree: build", "tree: centers", "tree: walk", "gradient"};
 
-/* Everything one run needs and produces. */
+/* Ό,τι χρειάζεται και ό,τι παράγει μία εκτέλεση. */
 typedef struct {
   const csr_t *G;
   const double *Y;
@@ -52,7 +56,10 @@ typedef struct {
   atree_t at;
 } run_t;
 
-/* The whole computation once; t[phase] = its time in seconds. */
+/* Όλος ο υπολογισμός μία φορά· t[φάση] = ο χρόνος της σε δευτερόλεπτα. Εδώ φαίνεται
+ * όλη η ροή του προγράμματος: P -> έλξη -> δέντρο -> κέντρα -> walk -> gradient.
+ * Ποια έκδοση (seq, openmp, ...) εκτελείται το αποφασίζει το build: οι συναρτήσεις
+ * έχουν το ίδιο όνομα σε όλες. */
 static void run_once(run_t *r, double *t) {
   const csr_t *G = r->G;
   double t0;
@@ -78,7 +85,8 @@ static int cmp_double(const void *a, const void *b) {
   return (x > y) - (x < y);
 }
 
-/* The median of x[0..k-1] (x is reordered). */
+/* Ο διάμεσος των x[0..k-1] (αλλάζει τη σειρά του x). Διάμεσος και όχι μέσος όρος:
+ * μία εκτέλεση που καθυστέρησε (π.χ. λόγω του λειτουργικού) δεν τον επηρεάζει. */
 static double median(double *x, int k) {
   qsort(x, (size_t)k, sizeof *x, cmp_double);
   return k % 2 ? x[k / 2] : 0.5 * (x[k / 2 - 1] + x[k / 2]);
@@ -111,23 +119,24 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  /* ---- Read (not timed) ---- */
+  /* ---- Διάβασμα (δεν χρονομετρείται) ---- */
   graph_t W; state_t S; ref_t R;
   if (read_graph(base, &W) || read_state(base, &S) || read_ref(base, &R)) return 1;
   if (S.n != W.n || R.n != W.n) { fprintf(stderr, "sizes do not match\n"); return 1; }
   if (W.n > INT32_MAX) { fprintf(stderr, "too many nodes for 32-bit indices\n"); return 1; }
 
-  /* Our own form of the graph: the same arrays, with 32-bit indices. */
+  /* Η δική μας μορφή του γραφήματος: οι ίδιοι πίνακες, με δείκτες 32-bit (γι' αυτό
+   * ελέγχθηκε παραπάνω ότι το n χωράει). Οι 64-bit δεν χρειάζονται πια. */
   csr_t G = { W.n, W.nnz, W.colptr, alloc((size_t)W.nnz, sizeof(int32_t)), W.val };
   for (int64_t k = 0; k < G.nnz; k++) G.idx[k] = (int32_t)W.row[k];
   free(W.row); W.row = NULL;
   check_graph(&G);
   if (theta >= 0.0) S.theta = theta;
 
-  /* Defaults from the sweeps on k49_norm_10NN and com-Amazon: cells of at
-   * most 16 points are summed directly, and the grid is the smallest with
-   * 4^L >= n/4 (a finer grid does not speed up the walk, and its quads cost
-   * 4^L, not n). */
+  /* Προεπιλογές από τις σαρώσεις σε k49_norm_10NN και com-Amazon: κελιά ως 16
+   * σημεία αθροίζονται απευθείας, και το πλέγμα του fixed είναι το μικρότερο με
+   * 4^L >= n/4 (πιο λεπτό δεν επιταχύνει το walk, και τα quads του κοστίζουν 4^L,
+   * όχι n). */
   if (L < 0) { L = 1; while (L < 12 && ((int64_t)4 << (2 * L)) < G.n) L++; }
   if (m < 0) m = 16;
   printf("%s: n = %lld, nnz = %lld, u = %g, theta = %g\n", base,
@@ -143,7 +152,7 @@ int main(int argc, char **argv) {
   r.Frep = alloc(2 * (size_t)G.n, sizeof(double));
   r.grad = alloc(2 * (size_t)G.n, sizeof(double));
 
-  /* ---- The computation: once, or a warm-up and then reps times ---- */
+  /* ---- Ο υπολογισμός: μία φορά, ή προθέρμανση και μετά reps φορές ---- */
   double t[NPHASE], *samples = alloc((size_t)(reps > 0 ? reps : 1) * NPHASE, sizeof(double));
   run_once(&r, t);
   for (int k = 0; k < reps; k++) {
@@ -151,7 +160,7 @@ int main(int argc, char **argv) {
     for (int ph = 0; ph < NPHASE; ph++) samples[ph * reps + k] = t[ph];
   }
 
-  /* ---- Checks against the reference (results of the last run) ---- */
+  /* ---- Έλεγχοι ως προς το ref (με τα αποτελέσματα της τελευταίας εκτέλεσης) ---- */
   int64_t uniform = 0, uniform_ref = 0;
   for (int64_t i = 0; i < G.n; i++) {
     if (r.beta[i] == 0.0) uniform++;
@@ -185,7 +194,8 @@ int main(int argc, char **argv) {
   printf("gradient 4 (F_attr - F_rep)\n");
   printf("  max |g|                       : %.6e\n", gmax);
 
-  /* ---- The exact repulsion, O(n^2), to compare with (only when asked) ---- */
+  /* ---- Η ακριβής άπωση O(n^2), για σύγκριση (μόνο αν ζητηθεί) ----
+   * Κρατάμε τον καλύτερο από ως 3 χρόνους: κάθε εκτέλεση είναι μεγάλη. */
   double t_direct = 1e300;
   if (direct) {
     double *Fdir = alloc(2 * (size_t)G.n, sizeof *Fdir), Zdir = 0.0;
@@ -205,7 +215,7 @@ int main(int argc, char **argv) {
 
   if (outdir && save_outputs(outdir, base, G.n, r.beta, r.Fattr, r.Frep, r.Z)) return 1;
 
-  /* ---- Times ---- */
+  /* ---- Χρόνοι ---- */
   if (reps > 0) {
     double med[NPHASE], mn[NPHASE];
     for (int ph = 0; ph < NPHASE; ph++) {
@@ -221,7 +231,7 @@ int main(int argc, char **argv) {
       printf("  exact, O(n^2) (min)                           %10.3f   (%.1f times the "
              "tree's build + centers + walk)\n", 1e3 * t_direct,
              t_direct / (med[T_BUILD] + med[T_CENTERS] + med[T_WALK]));
-    /* One line for the scripts (medians): see scripts/sweep_trees.sh. */
+    /* Μία γραμμή για τα scripts, με τους διάμεσους (scripts/sweep_*.sh). */
     printf("csv,%s,%lld,%lld,%s,%d,%d,%d,%lld,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4e,%.4e\n",
            base, (long long)G.n, (long long)G.nnz, tree, adaptive ? 0 : L, m, adaptive ? D : 0,
            (long long)nquad, 1e3 * med[T_COND], 1e3 * med[T_SYM], 1e3 * med[T_ATTR],

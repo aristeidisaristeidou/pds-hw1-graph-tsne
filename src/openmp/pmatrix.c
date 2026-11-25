@@ -1,14 +1,16 @@
-/* pmatrix.c (OpenMP) -- phase 1: P from W. See src/common/tsne.h.
- * The work for one row is in kernels.h; here only how the rows are shared
- * (split.h). */
+/* pmatrix.c (OpenMP) -- φάση 1: από τον W στον P. Βλ. src/common/tsne.h.
+ * Ο υπολογισμός για μία γραμμή είναι στο kernels.h· εδώ μόνο το πώς μοιράζονται οι
+ * γραμμές στα threads (split.h). */
 #include "kernels.h"
 #include "split.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Step 1: the rows are independent. With weights, a row costs (bisection
- * steps, 2 to 22) x (degree), so the rows are far from equal. */
+/* Βήμα 1: οι γραμμές είναι ανεξάρτητες (καθεμία γράφει μόνο τα δικά της beta,
+ * unif, cond). Με βάρη όμως κοστίζουν πολύ διαφορετικά: βήματα διχοτόμησης (2 έως
+ * 22) x βαθμός. Ούτε τα μη μηδενικά δεν αρκούν για να προβλέψουμε το κόστος, γι'
+ * αυτό εδώ κερδίζει το dynamic. */
 void compute_conditional(const csr_t *G, double u, double *beta, double *cond, double *unif) {
   if (split_by_nnz()) {
     #pragma omp parallel
@@ -23,20 +25,27 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
   }
 }
 
-/* Step 2, two ways (TSNE_SYM chooses; they give the same P):
+/* Βήμα 2, με δύο τρόπους (διαλέγει το TSNE_SYM· δίνουν τον ίδιο P):
  *
- *   search  (default)  p_{i|j} of a non-uniform row j by binary search in
- *                      row j. Any row on any thread; no extra memory.
- *   cursors            the sequential method: cursor[j] moves along row j as
- *                      the rows i that meet j come in increasing order. Every
- *                      thread takes one block of rows (equal nonzeros) and
- *                      needs its own cursors, starting at the first entry of
- *                      row j that belongs to its block: n cursors per thread.
+ *   search  (προεπιλογή)  το p_{i|j} μιας μη ομοιόμορφης γραμμής j με δυαδική
+ *                         αναζήτηση μέσα της. Οποιαδήποτε γραμμή σε οποιοδήποτε
+ *                         thread, χωρίς επιπλέον μνήμη.
+ *   cursors               η σειριακή μέθοδος: ο cursor[j] προχωρά μέσα στη γραμμή
+ *                         j όσο έρχονται με αύξουσα σειρά οι γραμμές i που τον
+ *                         συναντούν.
  *
- * Without weights every row is uniform and both read only unif: nothing to
- * search and no cursor moves. */
-static int64_t *CUR;          /* cursors: threads x n */
-static size_t CURcap;
+ * Πώς γίνονται παράλληλοι οι μετρητές: κάθε thread παίρνει ΕΝΑ ΣΥΝΕΧΟΜΕΝΟ μπλοκ
+ * γραμμών, οπότε μέσα στο μπλοκ του η σειρά είναι αύξουσα. Ο μετρητής του για τη
+ * γραμμή j δεν πρέπει όμως να ξεκινά από την αρχή της j, αλλά από το πρώτο
+ * στοιχείο της που πέφτει μέσα στο μπλοκ του: τα προηγούμενα ανήκουν σε γραμμές
+ * άλλων threads. Παράδειγμα: γραμμή j με γείτονες 3, 8, 20, 35 και μπλοκ 0-9, 10-29,
+ * 30-39. Οι αρχικές θέσεις είναι 0 (το 3), 2 (το 20) και 3 (το 35). Χρειάζονται
+ * δηλαδή n μετρητές ΑΝΑ thread, και ένα βήμα προετοιμασίας που τους βρίσκει.
+ *
+ * Χωρίς βάρη όλες οι γραμμές είναι ομοιόμορφες: διαβάζεται μόνο το unif, δεν
+ * γίνεται καμία αναζήτηση και δεν κινείται κανένας μετρητής. */
+static int64_t *CUR;          /* μετρητές: threads x n (του thread t αρχίζουν στο t*n) */
+static size_t CURcap;         /* για πόσους έχει δεσμευτεί μνήμη */
 
 static void symmetrize_cursors(const csr_t *G, const double *cond, const double *unif,
                                double scale, double *P) {
@@ -53,10 +62,16 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
     int t = omp_get_thread_num();
     int64_t lo, hi;
     nnz_block(G, t, p, &lo, &hi);
-    /* Set-up: the owner of row j finds, for every block s, the first entry
-     * of row j that points into block s (the rows of j are sorted). */
+    /* Προετοιμασία: ο ιδιοκτήτης της γραμμής j βρίσκει, για κάθε μπλοκ s, το πρώτο
+     * στοιχείο της j που δείχνει μέσα στο s, με ένα πέρασμα (η j είναι
+     * ταξινομημένη, άρα τα μπλοκ έρχονται με τη σειρά).
+     *
+     * ΓΝΩΣΤΟ ΠΡΟΒΛΗΜΑ (βρέθηκε 2026-11-25, περιμένει απόφαση): η nnz_block καλείται
+     * εδώ ως p φορές για ΚΑΘΕ γραμμή και κάνει κάθε φορά δύο αναζητήσεις στο ptr.
+     * Τα όρια των μπλοκ είναι ίδια για όλες τις γραμμές και πρέπει να υπολογίζονται
+     * μία φορά, πριν από τον βρόχο (k49, 8 threads: 3,3 -> 1,3 ms). */
     for (int64_t j = lo; j < hi; j++) {
-      if (unif[j] != 0.0) continue;              /* uniform: never searched */
+      if (unif[j] != 0.0) continue;              /* ομοιόμορφη: δεν θα τη χρειαστεί κανείς */
       int s = 0;
       int64_t blo, bhi;
       nnz_block(G, s, p, &blo, &bhi);
@@ -65,8 +80,11 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
           CUR[(size_t)s * n + j] = k;
           if (++s < p) nnz_block(G, s, p, &blo, &bhi);
         }
+      /* Μπλοκ στα οποία η j δεν έχει κανέναν γείτονα: ο μετρητής στο τέλος της. */
       while (s < p) CUR[(size_t)s++ * n + j] = G->ptr[j + 1];
     }
+    /* Φράγμα: οι μετρητές ΜΟΥ γράφτηκαν από ΟΛΑ τα threads (καθένα για τις δικές
+     * του γραμμές j), άρα πρέπει να έχουν τελειώσει όλα πριν τους χρησιμοποιήσω. */
     #pragma omp barrier
     int64_t *cursor = CUR + (size_t)t * n;
     for (int64_t i = lo; i < hi; i++)
