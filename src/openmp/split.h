@@ -20,12 +20,45 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Ορίζει το dynamic,64, εκτός αν ο χρήστης έδωσε OMP_SCHEDULE. Χρειάζεται γιατί χωρίς
- * OMP_SCHEDULE η gcc κάνει dynamic,1: μία γραμμή τη φορά, με μεγάλο κόστος
- * συντονισμού. Καλείται πριν από κάθε βρόχο schedule(runtime). */
-static inline void default_schedule(void) {
-  if (!getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 64);
+/* Πόσα μη μηδενικά πρέπει να έχει ένα κομμάτι γραμμών για να αξίζει το κόστος του να
+ * δοθεί σε thread (ο κανόνας «rule» παρακάτω): ~1.000 μη μηδενικά είναι ~2 μs δουλειάς σε
+ * αυτό το μηχάνημα. Μετρημένο: κάτω από ~250-1.000 το OpenMP αρχίζει να χάνει, ίδιο όριο
+ * και στα τρία γραφήματα (results/timings/grain_*.csv). */
+#define GRAIN_NNZ 1024
+
+/* Πόσες μονάδες ανά κομμάτι, για βρόχο n μονάδων: η μεταβλητή περιβάλλοντος TSNE_GRAIN
+ *   (κενή)  64
+ *   <αριθμός>  τόσες
+ *   rule    όσες χρειάζονται για ~GRAIN_NNZ δουλειάς (rule_chunk, το δίνει ο βρόχος), αλλά
+ *           όχι τόσες ώστε κάθε thread να έχει λιγότερα από ~8 κομμάτια (n / 8p)
+ * Το ίδιο και στο OpenCilk (src/cilk/grain.h). */
+static inline int64_t chunk_size(int64_t n, int64_t rule_chunk) {
+  const char *s = getenv("TSNE_GRAIN");
+  if (s && !strcmp(s, "rule")) {
+    int64_t cap = n / (8 * (int64_t)omp_get_max_threads());
+    int64_t g = rule_chunk < cap ? rule_chunk : cap;
+    return g < 1 ? 1 : g;
+  }
+  int64_t g = s ? atoll(s) : 64;
+  return g > 0 ? g : 64;
 }
+
+/* Ορίζει το μοίρασμα (dynamic, chunk_size) για τον επόμενο βρόχο schedule(runtime),
+ * εκτός αν ο χρήστης έδωσε OMP_SCHEDULE. Χωρίς αυτό η gcc θα έκανε dynamic,1: μία
+ * μονάδα τη φορά, με μεγάλο κόστος συντονισμού. */
+static inline void set_schedule(int64_t n, int64_t rule_chunk) {
+  if (!getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, (int)chunk_size(n, rule_chunk));
+}
+
+/* Για βρόχο πάνω στις γραμμές του G: κάθε γραμμή κοστίζει περίπου τον βαθμό της. */
+static inline void rows_schedule(const csr_t *G) {
+  int64_t deg = G->n > 0 ? G->nnz / G->n : 1;
+  set_schedule(G->n, (GRAIN_NNZ + deg - 1) / (deg > 0 ? deg : 1));
+}
+
+/* Για βρόχο πάνω σε n σημεία του walk: κάθε σημείο κοστίζει περίπου το ίδιο (~600
+ * αλληλεπιδράσεις, ~1 μs), οπότε 64 σημεία είναι ήδη πολλή δουλειά. */
+static inline void points_schedule(int64_t n) { set_schedule(n, 64); }
 
 /* Η πρώτη γραμμή i με ptr[i] >= pos, δηλαδή σε ποια γραμμή βρίσκεται το pos-οστό μη
  * μηδενικό. Δυαδική αναζήτηση: το ptr μόνο αυξάνει. */

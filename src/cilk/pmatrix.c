@@ -10,7 +10,7 @@
 /* Βήμα 1: γραμμές ανεξάρτητες, με πολύ διαφορετικό κόστος (βήματα διχοτόμησης x
  * βαθμός): ακριβώς η περίπτωση όπου βοηθά το work stealing. */
 void compute_conditional(const csr_t *G, double u, double *beta, double *cond, double *unif) {
-  int64_t n = G->n, g = rows_grain(n);
+  int64_t n = G->n, g = rows_grain(G);
   #pragma cilk grainsize 1
   cilk_for (int64_t c = 0; c < num_chunks(n, g); c++) {
     int64_t lo, hi;
@@ -26,7 +26,7 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
  * αυτό το sfence μπαίνει στο τέλος ΚΑΘΕ κομματιού (grain.h). */
 static void symmetrize_search(const csr_t *G, const double *cond, const double *unif,
                               double scale, double *P) {
-  int64_t n = G->n, g = rows_grain(n);
+  int64_t n = G->n, g = rows_grain(G);
   #pragma cilk grainsize 1
   cilk_for (int64_t c = 0; c < num_chunks(n, g); c++) {
     int64_t lo, hi;

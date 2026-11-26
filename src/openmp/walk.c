@@ -18,7 +18,7 @@ void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z) {
   double open2[64];
   open_distances(B->side, theta, B->levels, open2);
 
-  default_schedule();
+  points_schedule(B->n);
   double zsum = 0.0;
   #pragma omp parallel for schedule(runtime) reduction(+:zsum)
   for (int64_t i = 0; i < B->n; i++) {

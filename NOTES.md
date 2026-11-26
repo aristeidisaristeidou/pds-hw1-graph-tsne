@@ -453,3 +453,7 @@ walk 748 ms. Από τότε: walk 748 → 423 (quads), β και p_{j|i} 37,8 �
   το walk είναι 12-15% πιο αργό λόγω του compiler (το ίδιο σειριακό με clang).
 - 2026-11-26 — Claude Code: σάρωσε το grain σε OpenMP και OpenCilk (g = 1-4096, auto) και
   έγραψε το script της σύνοψης (`scripts/summarize_grain.py`).
+- 2026-11-26 — Claude Code: βρήκε γιατί το walk του Cilk ήταν πιο αργό (FMA, `-ffp-contract=fast`)·
+  μελέτησε την κατασκευή του OpenMP στα 16 threads (πρόβλημα μόνο όταν πιάνονται όλοι οι λογικοί
+  πυρήνες)· έγραψε τον κανόνα του grain ως επιλογή και τον μέτρησε σε 7 γραφήματα. Μου θύμισα
+  ότι είχα αφήσει τα Windows σε Balanced· οι κρίσιμες μετρήσεις ξανάγιναν σε performance mode.

@@ -8,7 +8,7 @@
 #include "split.h"
 
 void compute_attraction(const csr_t *G, const double *P, const double *Y, double *Fattr) {
-  default_schedule();
+  rows_schedule(G);
   #pragma omp parallel for schedule(runtime)
   for (int64_t i = 0; i < G->n; i++) attraction_row(G, P, Y, i, Fattr);
 }

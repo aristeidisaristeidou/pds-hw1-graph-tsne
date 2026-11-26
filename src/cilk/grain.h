@@ -16,6 +16,8 @@
  *   TSNE_GRAIN=64 (προεπιλογή)  64 γραμμές, όπως το dynamic,64 στο OpenMP
  *   TSNE_GRAIN=<αριθμός>        τόσες γραμμές
  *   TSNE_GRAIN=auto             όσες θα διάλεγε το ίδιο το Cilk: min(2048, n / (8 workers))
+ *   TSNE_GRAIN=rule             ~GRAIN_NNZ μη μηδενικά ανά κομμάτι γραμμών (64 σημεία στο
+ *                               walk), το πολύ n / (8 workers): ο ίδιος κανόνας με το OpenMP
  */
 #ifndef GRAIN_H
 #define GRAIN_H
@@ -25,16 +27,34 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Γραμμές ανά κομμάτι, για βρόχο n γραμμών. */
-static inline int64_t rows_grain(int64_t n) {
+/* Βλ. το ίδιο στο src/openmp/split.h. */
+#define GRAIN_NNZ 1024
+
+/* Μονάδες ανά κομμάτι, για βρόχο n μονάδων· rule_chunk = πόσες θέλει ο κανόνας «rule». */
+static inline int64_t chunk_size(int64_t n, int64_t rule_chunk) {
   const char *s = getenv("TSNE_GRAIN");
+  int64_t cap = n / (8 * (int64_t)__cilkrts_get_nworkers());
   if (s && !strcmp(s, "auto")) {
-    int64_t g = n / (8 * (int64_t)__cilkrts_get_nworkers());
+    int64_t g = cap;
     return g < 1 ? 1 : g > 2048 ? 2048 : g;
+  }
+  if (s && !strcmp(s, "rule")) {
+    int64_t g = rule_chunk < cap ? rule_chunk : cap;
+    return g < 1 ? 1 : g;
   }
   int64_t g = s ? atoll(s) : 64;
   return g > 0 ? g : 64;
 }
+
+/* Γραμμές ανά κομμάτι για βρόχο πάνω στις γραμμές του G (κόστος ~ βαθμός). */
+static inline int64_t rows_grain(const csr_t *G) {
+  int64_t deg = G->n > 0 ? G->nnz / G->n : 1;
+  if (deg < 1) deg = 1;
+  return chunk_size(G->n, (GRAIN_NNZ + deg - 1) / deg);
+}
+
+/* Σημεία ανά κομμάτι για το walk (κάθε σημείο κοστίζει περίπου το ίδιο). */
+static inline int64_t points_grain(int64_t n) { return chunk_size(n, 64); }
 
 /* Πόσα κομμάτια των g γραμμών χρειάζονται για n γραμμές (το τελευταίο μπορεί να
  * είναι μικρότερο). */

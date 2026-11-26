@@ -12,7 +12,7 @@
  * 22) x βαθμός. Ούτε τα μη μηδενικά δεν αρκούν για να προβλέψουμε το κόστος, γι'
  * αυτό εδώ κερδίζει το dynamic. */
 void compute_conditional(const csr_t *G, double u, double *beta, double *cond, double *unif) {
-  default_schedule();
+  rows_schedule(G);
   #pragma omp parallel for schedule(runtime)
   for (int64_t i = 0; i < G->n; i++) beta[i] = prow_conditional(G, i, u, cond, unif);
 }
@@ -117,7 +117,7 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
  *
  * TSNE_SYM=cursors|search το επιβάλλει από έξω, για τις μετρήσεις. */
 void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P) {
-  default_schedule();
+  rows_schedule(G);
   double scale = 1.0 / (2.0 * (double)G->n);
   int p = omp_get_max_threads();
 

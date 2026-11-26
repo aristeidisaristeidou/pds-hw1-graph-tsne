@@ -5,7 +5,7 @@
 #include "grain.h"
 
 void compute_attraction(const csr_t *G, const double *P, const double *Y, double *Fattr) {
-  int64_t n = G->n, g = rows_grain(n);
+  int64_t n = G->n, g = rows_grain(G);
   /* Κάθε επανάληψη του cilk_for είναι ένα κομμάτι των g γραμμών. Το grainsize 1 λέει
    * στο Cilk να μην ενώσει κομμάτια μεταξύ τους: η μονάδα της κλοπής είναι ακριβώς g
    * γραμμές. */

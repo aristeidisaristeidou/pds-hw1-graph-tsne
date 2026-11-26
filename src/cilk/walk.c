@@ -9,7 +9,7 @@ void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z) {
   double open2[64];
   open_distances(B->side, theta, B->levels, open2);
 
-  int64_t n = B->n, g = rows_grain(n);
+  int64_t n = B->n, g = points_grain(n);
   double cilk_reducer(sum_zero, sum_add) zsum = 0.0;
   #pragma cilk grainsize 1
   cilk_for (int64_t c = 0; c < num_chunks(n, g); c++) {
