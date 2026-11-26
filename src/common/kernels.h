@@ -78,6 +78,19 @@ static inline void store_P(double *a, double v, int nt) {
   }
 }
 
+/* Η συνεισφορά ενός γείτονα j στην έλξη του σημείου i (xi, yi): προσθέτει στα *fx, *fy
+ * το p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j). Τη χρησιμοποιούν και η attraction_row
+ * (φάση 2, παρακάτω) και οι prow_symmetrize*_attract, ώστε η πράξη να είναι γραμμένη
+ * ΜΙΑ φορά: έτσι οι δύο τρόποι δίνουν το F_attr ίδιο bit προς bit.             */
+static inline void attraction_add(double xi, double yi, const double *Y, int64_t j,
+                                  double pij, double *fx, double *fy) {
+  double dx = xi - Y[2 * j];
+  double dy = yi - Y[2 * j + 1];
+  double a = pij / (1.0 + dx * dx + dy * dy);   /* το στοιχείο a_ij του A */
+  *fx += a * dx;
+  *fy += a * dy;
+}
+
 /* ---- Φάση 1, βήμα 2 -----------------------------------------------------
  * Γραμμή i: P[k] = (p_{j|i} + p_{i|j}) * scale, με scale = 1/(2n).
  *
@@ -142,6 +155,53 @@ static inline void prow_symmetrize_search(const csr_t *G, int64_t i, const doubl
   }
 }
 
+/* ---- Φάση 1, βήμα 2, μαζί με τη φάση 2 (επιλογή -fuse του driver) --------
+ * Η έλξη της γραμμής i θέλει μόνο τη γραμμή i του P (και το Y). Μόλις τη βγάλει η
+ * συμμετρικοποίηση, τα p_ij είναι ακόμα σε καταχωρητές· άρα η έλξη γίνεται στον ίδιο
+ * βρόχο, και τα idx[k] και P[k] δεν ξαναδιαβάζονται από τη μνήμη σε δεύτερο πέρασμα.
+ * Στο coPapersDBLP αυτό είναι ~370 MB λιγότερα, σε φάσεις που περιορίζει η μνήμη:
+ * συμμ. + έλξη στα 15-16 threads ~40 -> ~24 ms (../prototypes/fuse.c). Με 1-2 threads
+ * σε μικρό βαθμό (com-Amazon) είναι λίγο πιο αργό (+14%), γιατί τότε η μνήμη δεν είναι
+ * ο περιορισμός. Ο P γράφεται κανονικά: τον «υπολογίζουμε» και τον χρειάζεται ο έλεγχος.
+ *
+ * Ίδιες με τις prow_symmetrize / prow_symmetrize_search, συν την έλξη της γραμμής i
+ * στα F[2i], F[2i+1].                                                          */
+static inline void prow_symmetrize_attract(const csr_t *G, int64_t i, const double *cond,
+                                           const double *unif, int64_t *cursor, double scale,
+                                           double *P, int nt, const double *Y, double *F) {
+  double pi = unif[i], xi = Y[2 * i], yi = Y[2 * i + 1];
+  double fx = 0.0, fy = 0.0;
+  for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
+    int64_t j = G->idx[k];
+    double pij = pi != 0.0 ? pi : cond[k];
+    double pji = unif[j];
+    if (pji == 0.0) pji = cond[cursor[j]++];
+    double p = (pij + pji) * scale;              /* το P[k] */
+    store_P(&P[k], p, nt);
+    attraction_add(xi, yi, Y, j, p, &fx, &fy);
+  }
+  F[2 * i] = fx;
+  F[2 * i + 1] = fy;
+}
+
+static inline void prow_symmetrize_search_attract(const csr_t *G, int64_t i, const double *cond,
+                                                  const double *unif, double scale, double *P,
+                                                  int nt, const double *Y, double *F) {
+  double pi = unif[i], xi = Y[2 * i], yi = Y[2 * i + 1];
+  double fx = 0.0, fy = 0.0;
+  for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
+    int64_t j = G->idx[k];
+    double pij = pi != 0.0 ? pi : cond[k];
+    double pji = unif[j];
+    if (pji == 0.0) pji = cond[find_in_row(G, j, i)];
+    double p = (pij + pji) * scale;
+    store_P(&P[k], p, nt);
+    attraction_add(xi, yi, Y, j, p, &fx, &fy);
+  }
+  F[2 * i] = fx;
+  F[2 * i + 1] = fy;
+}
+
 /* ---- Φάση 2 -------------------------------------------------------------
  * Γραμμή i: F_i = άθροισμα στους γείτονες j του
  *                 p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j)
@@ -158,14 +218,8 @@ static inline void attraction_row(const csr_t *G, const double *P, const double 
                                   int64_t i, double *F) {
   double xi = Y[2 * i], yi = Y[2 * i + 1];
   double fx = 0.0, fy = 0.0;   /* τοπικές μεταβλητές: μένουν σε καταχωρητές */
-  for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
-    int64_t j = G->idx[k];
-    double dx = xi - Y[2 * j];
-    double dy = yi - Y[2 * j + 1];
-    double a = P[k] / (1.0 + dx * dx + dy * dy);   /* το στοιχείο a_ij του A */
-    fx += a * dx;
-    fy += a * dy;
-  }
+  for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++)
+    attraction_add(xi, yi, Y, G->idx[k], P[k], &fx, &fy);
   F[2 * i] = fx;
   F[2 * i + 1] = fy;
 }

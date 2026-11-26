@@ -111,6 +111,9 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
    του κλάδου A (~1 ώρα τεστ)· OpenMP επικάλυψη με `taskloop` (δεν απορρίπτεται, ο χρήστης θέλει
    να γίνει αν μείνει χρόνος· θέλει ξαναγράψιμο των φάσεων του OpenMP).
 2. `results/outputs/` (beta, F_attr, F_rep, Z ανά γράφημα, από κάθε έκδοση, έλεγχος συμφωνίας).
+   Να εξηγηθεί: στο `k49` (μόνο αυτό έχει βάρη) το F_attr του Cilk διαφέρει από του `seq_clang`
+   κατά 7,8e-16 σχετικά (21.833 από 77.094 τιμές)· το beta ίδιο, στα άλλα δύο γραφήματα ίδια bit
+   προς bit. Υπήρχε και πριν από τη συγχώνευση (έλεγχος με το παλιό εκτελέσιμο, 26/11).
 3. «Κάτω από ποιο n κερδίζει το ακριβές»: χρειάζεται επιλογή στον driver για υποσύνολο των
    σημείων (πρώτα N του `Y0` του `k49`)· ακριβές παράλληλα σε όλες τις εκδόσεις.
 4. **Τελικές μετρήσεις, μία συνεδρία, performance mode** (έλεγχος πρώτα, βλ. Παγίδες): seq gcc,
@@ -118,6 +121,13 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
    (συμφωνήθηκε), 3 γραφήματα, γύροι εναλλάξ. Script `scripts/sweep_threads.sh` (να γραφτεί).
    Δύο είδη γραφημάτων (συμφωνήθηκε): απόλυτοι χρόνοι ως προς p (όλες οι εκδόσεις)· speedup κάθε
    έκδοσης ως προς σειριακό του ίδιου compiler (Cilk ως προς seq clang)· και φάσεις ανά p.
+   **Δύο τρόποι (συμφωνήθηκε 26/11):** *βασικός* (φάση μετά φάση, χωρίς `-fuse`) και
+   *βελτιστοποιημένος* (`-fuse`, και στα Pthreads επικάλυψη). Τα γραφήματα ανά φάση μόνο από τον
+   βασικό· τα γραφήματα των συνόλων (απόλυτοι χρόνοι και speedup) και με τους δύο (π.χ. συνεχής /
+   διακεκομμένη)· το speedup του βελτιστοποιημένου ως προς το σειριακό με `-fuse` (ίδιος αλγόριθμος,
+   ίδιος compiler). Μικρός πίνακας «τι δίνει η καθεμία» στα p = 8, 15, 16: βασικός, + συγχώνευση,
+   + επικάλυψη, και τα δύο. Στο κείμενο: γιατί δεν υπάρχει επικάλυψη στο OpenMP/Cilk (μετρημένες
+   αιτίες, γραμμή 17).
 5. Scripts για τα γραφήματα (matplotlib), report (4 σελίδες), 5 slides, ενότητα «Πώς φτιάχτηκε»
    στο README του repo (συμφωνήθηκε· να λέει ότι ο Claude πρότεινε και εναλλακτικές, όχι μόνο
    έγραψε), push μόνο όταν το πει ο χρήστης.
@@ -225,8 +235,12 @@ OpenMP ανά p, `coPapersDBLP`, 26/11, performance mode, διάμεσος 3 γ�
   χάνει** (+14–16%: 15,0 → 17,1 στο 1, δηλαδή +0,8% του συνόλου). Σύνολα μέσα στον θόρυβο.
 - `k49`: ανάμεικτο (−27% έως +9% σε 3–5 ms)· σύνολα μέσα στον θόρυβο.
 - Θόρυβος: το δέντρο + walk + gradient (δεν αλλάζει) διαφέρει ως ±8% ανάμεσα στους δύο τρόπους.
-- Ανοιχτό (περιμένει απόφαση): συγχώνευση ως επιλογή σε όλες τις εκδόσεις (και seq), οι χρόνοι
-  ανά φάση από τον κανονικό τρόπο.
+- **Εγκρίθηκε και έγινε (26/11):** σημαία `-fuse` του driver σε όλες τις εκδόσεις (και seq),
+  πάντα ενεργή όταν ζητηθεί (όχι κανόνας: χάνει μόνο με 1–2 threads στο `com-Amazon`, +0,8% του
+  συνόλου· το report το λέει). Κοινός πυρήνας `prow_symmetrize[_search]_attract` και
+  `attraction_add` στο `kernels.h`· `symmetrize_attract` σε κάθε `pmatrix.c`. Τα object files της
+  έλξης ίδια byte προς byte μετά την αλλαγή· beta και F_attr ίδια bit προς bit με και χωρίς
+  `-fuse` σε seq, seq_clang, OpenMP, Cilk, 3 γραφήματα, και με μετρητές (`TSNE_SYM=cursors`).
 
 Έλεγχοι: ίδια bit με το σειριακό με 1 thread (το Z με σταθερή σειρά πρόσθεσης)· round-off με
 16· καθόλου race (π.χ. τρέξιμο με `-fsanitize=thread` σε μικρό γράφημα)· σύγκριση με OpenMP και
@@ -363,7 +377,8 @@ walk 22,8 / 268 / 431· gradient 0,07 / 0,8 / 1,7.
 
 ```bash
 make seq | openmp | cilk | seq_clang | calibrate      # build/tsne_<έκδοση>· make info: σημαίες
-./build/tsne_seq data/<γράφημα> [-t 9] [-o dir] [-direct] [-theta 0] [-tree fixed -L 9 -m 16]
+./build/tsne_seq data/<γράφημα> [-t 9] [-o dir] [-direct] [-fuse] [-theta 0] [-tree fixed -L 9 -m 16]
+#   -fuse: συμμ. + έλξη σε ένα πέρασμα (ο χρόνος στη «P: symmetrize», attraction = 0· τελευταία στήλη csv = 1)
 OMP_NUM_THREADS=16 ./build/tsne_openmp data/<γράφημα> -t 7
 CILK_NWORKERS=16 ./build/tsne_cilk data/<γράφημα> -t 7
 python3 scripts/check_outputs.py dir [άλλος_dir]
@@ -384,7 +399,8 @@ OpenCilk 3.0 (clang 19.1.7, `/opt/opencilk-3.0.0`) για Cilk και `seq_clang
 
 - `src/common/`: `tsne.h` (δομές, δηλώσεις· `atree_t` με πρόχειρα των παράλληλων: `hist`, `split`,
   `lev`)· `kernels.h` (`prow_conditional`, `prow_symmetrize[_search](…, nt)`, `store_P`,
-  `find_in_row`, `attraction_row`)· `bisect.c`· `bh.h` (γεωμετρία, Morton, `bh_point`,
+  `find_in_row`, `attraction_add`, `attraction_row`, `prow_symmetrize[_search]_attract` για
+  `-fuse`)· `bisect.c`· `bh.h` (γεωμετρία, Morton, `bh_point`,
   `direct_pairs_row`)· `main.c` (driver, προεπιλογή adaptive, γραμμή `csv,…`)· `check.c`· `output.c`.
 - `src/seq/`: `pmatrix.c`, `attraction.c`, `tree_fixed.c`, `tree_adaptive.c`, `walk.c`, `direct.c`, `gradient.c`.
 - `src/openmp/`: `split.h` (κανόνας grain: `chunk_size`, `rows_schedule`, `points_schedule`,

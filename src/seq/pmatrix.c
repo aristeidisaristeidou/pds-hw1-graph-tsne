@@ -29,3 +29,17 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
 
   free(cursor);
 }
+
+/* Το ίδιο, μαζί με την έλξη κάθε γραμμής στον ίδιο βρόχο (επιλογή -fuse, kernels.h). */
+void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
+                        const double *Y, double *Fattr) {
+  int64_t *cursor = malloc((size_t)G->n * sizeof *cursor);
+  if (!cursor) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
+  memcpy(cursor, G->ptr, (size_t)G->n * sizeof *cursor);
+
+  double scale = 1.0 / (2.0 * (double)G->n);
+  for (int64_t i = 0; i < G->n; i++)
+    prow_symmetrize_attract(G, i, cond, unif, cursor, scale, P, 0, Y, Fattr);
+
+  free(cursor);
+}

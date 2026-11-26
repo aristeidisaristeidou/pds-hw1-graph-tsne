@@ -42,6 +42,11 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
 /* Βήμα 2: P[k] = (p_{j|i} + p_{i|j}) / (2n). Το άθροισμα όλου του P είναι 1. */
 void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P);
 
+/* Βήμα 2 και φάση 2 σε ένα πέρασμα (επιλογή -fuse): ο ίδιος P με τη symmetrize και το
+ * ίδιο Fattr με την compute_attraction, ίδια bit προς bit. Βλ. kernels.h. */
+void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
+                        const double *Y, double *Fattr);
+
 /* Η διχοτόμηση για μία μη ομοιόμορφη γραμμή (src/common/bisect.c, το μόνο
  * αρχείο που μεταγλωττίζεται με -ffast-math). w: τα d βάρη της γραμμής, wmax:
  * το μέγιστό τους, target: η εντροπία που θέλουμε. Γράφει στο c τις d

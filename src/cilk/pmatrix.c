@@ -25,13 +25,17 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
  * από τον worker που τις έκανε. Δεν ξέρουμε ποιος worker θα πάρει ποιο κομμάτι, γι'
  * αυτό το sfence μπαίνει στο τέλος ΚΑΘΕ κομματιού (grain.h). */
 static void symmetrize_search(const csr_t *G, const double *cond, const double *unif,
-                              double scale, double *P) {
+                              double scale, double *P, const double *Y, double *F) {
   int64_t n = G->n, g = rows_grain(G);
   #pragma cilk grainsize 1
   cilk_for (int64_t c = 0; c < num_chunks(n, g); c++) {
     int64_t lo, hi;
     chunk_rows(c, g, n, &lo, &hi);
-    for (int64_t i = lo; i < hi; i++) prow_symmetrize_search(G, i, cond, unif, scale, P, 1);
+    if (!F)
+      for (int64_t i = lo; i < hi; i++) prow_symmetrize_search(G, i, cond, unif, scale, P, 1);
+    else
+      for (int64_t i = lo; i < hi; i++)
+        prow_symmetrize_search_attract(G, i, cond, unif, scale, P, 1, Y, F);
     _mm_sfence();
   }
 }
@@ -42,12 +46,14 @@ static void symmetrize_search(const csr_t *G, const double *cond, const double *
  * νοιάζει ποιος worker θα πάρει ποιο μπλοκ.
  *
  * Στο OpenMP ανάμεσα στην προετοιμασία και στη δουλειά υπήρχε barrier. Εδώ είναι δύο
- * διαδοχικά cilk_for: το δεύτερο αρχίζει μόνο όταν τελειώσει όλο το πρώτο. */
+ * διαδοχικά cilk_for: το δεύτερο αρχίζει μόνο όταν τελειώσει όλο το πρώτο.
+ *
+ * Με F != NULL (επιλογή -fuse) κάθε γραμμή κάνει και την έλξη της (βλ. το OpenMP). */
 static int64_t *CUR;          /* p x n: οι μετρητές του μπλοκ b αρχίζουν στο b*n */
 static size_t CURcap;
 
 static void symmetrize_cursors(const csr_t *G, const double *cond, const double *unif,
-                               double scale, double *P, int p) {
+                               double scale, double *P, int p, const double *Y, double *F) {
   int64_t n = G->n;
   if ((size_t)p * (size_t)n > CURcap) {
     free(CUR);
@@ -87,8 +93,12 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
   #pragma cilk grainsize 1
   cilk_for (int b = 0; b < p; b++) {
     int64_t *cursor = CUR + (size_t)b * n;
-    for (int64_t i = first[b]; i < first[b + 1]; i++)
-      prow_symmetrize(G, i, cond, unif, cursor, scale, P, 1);
+    if (!F)
+      for (int64_t i = first[b]; i < first[b + 1]; i++)
+        prow_symmetrize(G, i, cond, unif, cursor, scale, P, 1);
+    else
+      for (int64_t i = first[b]; i < first[b + 1]; i++)
+        prow_symmetrize_attract(G, i, cond, unif, cursor, scale, P, 1, Y, F);
     _mm_sfence();
   }
 }
@@ -98,7 +108,8 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
  * Εδώ p = ο αριθμός των workers. TSNE_SYM=cursors|search το επιβάλλει. */
 #define CURSOR_MIN_USES 2
 
-void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P) {
+static void symmetrize_rows(const csr_t *G, const double *cond, const double *unif, double *P,
+                            const double *Y, double *F) {
   double scale = 1.0 / (2.0 * (double)G->n);
   int p = (int)__cilkrts_get_nworkers();
 
@@ -113,6 +124,15 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   if (how && !strcmp(how, "cursors")) cursors = 1;
   if (how && !strcmp(how, "search"))  cursors = 0;
 
-  if (cursors) symmetrize_cursors(G, cond, unif, scale, P, p);
-  else         symmetrize_search(G, cond, unif, scale, P);
+  if (cursors) symmetrize_cursors(G, cond, unif, scale, P, p, Y, F);
+  else         symmetrize_search(G, cond, unif, scale, P, Y, F);
+}
+
+void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P) {
+  symmetrize_rows(G, cond, unif, P, NULL, NULL);
+}
+
+void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
+                        const double *Y, double *Fattr) {
+  symmetrize_rows(G, cond, unif, P, Y, Fattr);
 }

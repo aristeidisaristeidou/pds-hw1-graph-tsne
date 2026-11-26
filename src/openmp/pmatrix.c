@@ -28,14 +28,24 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
  *
  * Ποιος είναι ταχύτερος εξαρτάται και από τα threads και από το γράφημα: βλ. τη
  * symmetrize, στο τέλος. Χωρίς βάρη όλες οι γραμμές είναι ομοιόμορφες και δεν
- * χρειάζεται τίποτα από τα δύο. */
+ * χρειάζεται τίποτα από τα δύο.
+ *
+ * Με F != NULL (επιλογή -fuse, symmetrize_attract) κάθε γραμμή κάνει και την έλξη της,
+ * στον ίδιο βρόχο (kernels.h). Το if είναι ΕΞΩ από τον βρόχο: ο κανονικός βρόχος μένει
+ * ακριβώς όπως ήταν. */
 
 static void symmetrize_search(const csr_t *G, const double *cond, const double *unif,
-                              double scale, double *P) {
+                              double scale, double *P, const double *Y, double *F) {
   #pragma omp parallel
   {
-    #pragma omp for schedule(runtime) nowait
-    for (int64_t i = 0; i < G->n; i++) prow_symmetrize_search(G, i, cond, unif, scale, P, 1);
+    if (!F) {
+      #pragma omp for schedule(runtime) nowait
+      for (int64_t i = 0; i < G->n; i++) prow_symmetrize_search(G, i, cond, unif, scale, P, 1);
+    } else {
+      #pragma omp for schedule(runtime) nowait
+      for (int64_t i = 0; i < G->n; i++)
+        prow_symmetrize_search_attract(G, i, cond, unif, scale, P, 1, Y, F);
+    }
     _mm_sfence();          /* κάθε thread, πριν το φράγμα στο τέλος του τμήματος (store_P) */
   }
 }
@@ -50,7 +60,7 @@ static int64_t *CUR;          /* threads x n: οι μετρητές του threa
 static size_t CURcap;         /* για πόσους έχει δεσμευτεί μνήμη */
 
 static void symmetrize_cursors(const csr_t *G, const double *cond, const double *unif,
-                               double scale, double *P, int p) {
+                               double scale, double *P, int p, const double *Y, double *F) {
   int64_t n = G->n;
   if ((size_t)p * (size_t)n > CURcap) {
     free(CUR);
@@ -96,8 +106,12 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
      * του γραμμές j), άρα πρέπει να έχουν τελειώσει όλα πριν τους χρησιμοποιήσω. */
     #pragma omp barrier
     int64_t *cursor = CUR + (size_t)t * n;
-    for (int64_t i = first[t]; i < first[t + 1]; i++)
-      prow_symmetrize(G, i, cond, unif, cursor, scale, P, 1);
+    if (!F)
+      for (int64_t i = first[t]; i < first[t + 1]; i++)
+        prow_symmetrize(G, i, cond, unif, cursor, scale, P, 1);
+    else
+      for (int64_t i = first[t]; i < first[t + 1]; i++)
+        prow_symmetrize_attract(G, i, cond, unif, cursor, scale, P, 1, Y, F);
     _mm_sfence();
   }
 }
@@ -115,8 +129,10 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
  * χρήση ή και καμία, και τότε η απευθείας αναζήτηση είναι φθηνότερη. Γι' αυτό το όριο
  * δεν είναι ένας σταθερός αριθμός threads: εξαρτάται από τον βαθμό.
  *
- * TSNE_SYM=cursors|search το επιβάλλει από έξω, για τις μετρήσεις. */
-void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P) {
+ * TSNE_SYM=cursors|search το επιβάλλει από έξω, για τις μετρήσεις.
+ * Y, F: όπως παραπάνω (NULL: μόνο ο P). */
+static void symmetrize_rows(const csr_t *G, const double *cond, const double *unif, double *P,
+                            const double *Y, double *F) {
   rows_schedule(G);
   double scale = 1.0 / (2.0 * (double)G->n);
   int p = omp_get_max_threads();
@@ -132,6 +148,15 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   if (how && !strcmp(how, "cursors")) cursors = 1;
   if (how && !strcmp(how, "search"))  cursors = 0;
 
-  if (cursors) symmetrize_cursors(G, cond, unif, scale, P, p);
-  else         symmetrize_search(G, cond, unif, scale, P);
+  if (cursors) symmetrize_cursors(G, cond, unif, scale, P, p, Y, F);
+  else         symmetrize_search(G, cond, unif, scale, P, Y, F);
+}
+
+void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P) {
+  symmetrize_rows(G, cond, unif, P, NULL, NULL);
+}
+
+void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
+                        const double *Y, double *Fattr) {
+  symmetrize_rows(G, cond, unif, P, Y, Fattr);
 }
