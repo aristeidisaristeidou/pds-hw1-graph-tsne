@@ -42,11 +42,14 @@ void bh_walk(const bhtree_t *B, double theta, double *Frep, double *Z) {
   double open2[64];
   open_distances(B->side, theta, B->levels, open2);
 
-  for (int t = 0; t < p; t++) team_slot(T, t)[0] = 0.0;
+  /* Όλες οι θέσεις της δεξαμενής, όχι μόνο των μελών: με επικάλυψη βοηθούν και threads της
+   * άλλης ομάδας (pool.c), με δικές τους θέσεις. Χωρίς επικάλυψη οι επιπλέον είναι 0. */
+  int ns = team_nslots(T);
+  for (int g = 0; g < ns; g++) team_slot_at(T, g)[0] = 0.0;
   walk_t a = {T, B, open2, Frep};
   par_for(T, B->n, points_grain(B->n, p), walk_chunk, &a, 0);
   double zsum = 0.0;
-  for (int t = 0; t < p; t++) zsum += team_slot(T, t)[0];
+  for (int g = 0; g < ns; g++) zsum += team_slot_at(T, g)[0];
 
   /* Δεύτερο πέρασμα: το Z είναι γνωστό μόνο τώρα. Ίσο κόστος, ίσα μπλοκ. */
   scale_t s = {Frep, zsum};

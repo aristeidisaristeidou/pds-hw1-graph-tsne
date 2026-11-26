@@ -152,6 +152,15 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D);
 void atree_centers(atree_t *T);
 void atree_free(atree_t *T);
 
+/* Μόνο στα Pthreads (src/pthreads/overlap.c, επιλογή -overlap του driver): οι δύο κλάδοι, P +
+ * έλξη και δέντρο + walk, ταυτόχρονα. t: 6 χρόνοι (s), β, συμμ., έλξη, κατασκευή, κέντρα, walk,
+ * ο καθένας μέσα στον κλάδο του. Το gradient το κάνει μετά ο driver. */
+#ifdef TSNE_HAVE_OVERLAP
+void overlap_run(const csr_t *G, double u, double *beta, double *cond, double *unif, double *P,
+                 const double *Y, double *Fattr, atree_t *at, int m, int D, double theta,
+                 double *Frep, double *Z, int fuse, double *t);
+#endif
+
 /* ---- Η ακριβής άπωση, O(n^2) (src/<έκδοση>/direct.c) ----------------------
  * Frep (2n, διαιρεμένο με Z) και Z, κάθε ζεύγος σημείων μία φορά.           */
 void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *Z);

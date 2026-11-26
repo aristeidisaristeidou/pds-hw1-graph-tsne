@@ -1,7 +1,8 @@
 /* main.c -- ο driver, ο ίδιος για όλες τις εκδόσεις.
  *
  *   ./build/tsne_<version> data/<graph> [-t reps] [-tree fixed|adaptive]
- *        [-L levels] [-m points] [-D depth] [-theta angle] [-direct] [-fuse] [-o directory]
+ *        [-L levels] [-m points] [-D depth] [-theta angle] [-direct] [-fuse] [-overlap]
+ *        [-o directory]
  *
  * Διαβάζει το γράφημα, το δοσμένο Y0 και τις τιμές αναφοράς (ref), υπολογίζει το
  * gradient και συγκρίνει με το ref.
@@ -26,6 +27,13 @@
  *                    λιγότερη κίνηση μνήμης. Ο χρόνος και των δύο πάει στη γραμμή «P:
  *                    symmetrize» και η «attraction» βγαίνει 0. Για τους χρόνους ανά φάση της
  *                    εκφώνησης τρέχουμε χωρίς -fuse· με -fuse, για τον ελάχιστο συνολικό.
+ *   -overlap       : μόνο Pthreads: οι δύο ανεξάρτητοι κλάδοι (P + έλξη, δέντρο + walk)
+ *                    ταυτόχρονα, σε δύο ομάδες threads (src/pthreads/overlap.c). Οι χρόνοι ανά
+ *                    φάση είναι του κάθε κλάδου και επικαλύπτονται· ο συνολικός είναι η γραμμή
+ *                    «total (wall)». Μόνο με το adaptive δέντρο.
+ *
+ * Σε κάθε εκτέλεση μετριέται και ο συνολικός χρόνος ως ρολόι (total, wall): χωρίς -overlap
+ * είναι περίπου το άθροισμα των φάσεων· με -overlap είναι ο μόνος που μετρά.
  *   -o directory   : αποθήκευση των beta, Fattr, Frep (.bin) και Z (.txt)
  */
 #include "tsne.h"
@@ -54,7 +62,7 @@ typedef struct {
   const csr_t *G;
   const double *Y;
   double u, theta;
-  int adaptive, L, m, D, fuse;
+  int adaptive, L, m, D, fuse, overlap;
   double *beta, *unif, *cond, *P, *Fattr, *Frep, *grad, Z;
   ftree_t ft;
   atree_t at;
@@ -64,9 +72,20 @@ typedef struct {
  * όλη η ροή του προγράμματος: P -> έλξη -> δέντρο -> κέντρα -> walk -> gradient.
  * Ποια έκδοση (seq, openmp, ...) εκτελείται το αποφασίζει το build: οι συναρτήσεις
  * έχουν το ίδιο όνομα σε όλες. */
-static void run_once(run_t *r, double *t) {
+static double run_once(run_t *r, double *t) {
   const csr_t *G = r->G;
-  double t0;
+  double t0, start = now();
+#ifdef TSNE_HAVE_OVERLAP
+  if (r->overlap) {   /* -overlap: οι δύο κλάδοι ταυτόχρονα, μετά το gradient */
+    double tt[6];
+    overlap_run(G, r->u, r->beta, r->cond, r->unif, r->P, r->Y, r->Fattr, &r->at, r->m, r->D,
+                r->theta, r->Frep, &r->Z, r->fuse, tt);
+    t[T_COND] = tt[0]; t[T_SYM] = tt[1]; t[T_ATTR] = tt[2];
+    t[T_BUILD] = tt[3]; t[T_CENTERS] = tt[4]; t[T_WALK] = tt[5];
+    t0 = now(); compute_gradient(G->n, r->Fattr, r->Frep, r->grad); t[T_GRAD] = now() - t0;
+    return now() - start;
+  }
+#endif
   t0 = now(); compute_conditional(G, r->u, r->beta, r->cond, r->unif); t[T_COND] = now() - t0;
   if (r->fuse) {   /* -fuse: ένα πέρασμα για τα δύο */
     t0 = now(); symmetrize_attract(G, r->cond, r->unif, r->P, r->Y, r->Fattr); t[T_SYM] = now() - t0;
@@ -87,6 +106,7 @@ static void run_once(run_t *r, double *t) {
   }
   t0 = now(); bh_walk(B, r->theta, r->Frep, &r->Z);                    t[T_WALK] = now() - t0;
   t0 = now(); compute_gradient(G->n, r->Fattr, r->Frep, r->grad);      t[T_GRAD] = now() - t0;
+  return now() - start;
 }
 
 static int cmp_double(const void *a, const void *b) {
@@ -103,7 +123,7 @@ static double median(double *x, int k) {
 
 int main(int argc, char **argv) {
   const char *base = NULL, *tree = "adaptive", *outdir = NULL;
-  int reps = 0, bad = 0, direct = 0, fuse = 0;
+  int reps = 0, bad = 0, direct = 0, fuse = 0, overlap = 0;
   int L = -1, m = -1, D = 16;
   double theta = -1.0;
   for (int a = 1; a < argc; a++) {
@@ -117,11 +137,22 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[a], "-o") && has_value)     outdir = argv[++a];
     else if (!strcmp(argv[a], "-direct"))             direct = 1;
     else if (!strcmp(argv[a], "-fuse"))               fuse = 1;
+    else if (!strcmp(argv[a], "-overlap"))            overlap = 1;
     else if (argv[a][0] != '-' && !base)              base = argv[a];
     else bad = 1;
   }
   int adaptive = !strcmp(tree, "adaptive");
   if (!adaptive && strcmp(tree, "fixed")) bad = 1;
+#ifndef TSNE_HAVE_OVERLAP   /* το ορίζει το Makefile μόνο για τα Pthreads */
+  if (!bad && overlap) {
+    fprintf(stderr, "-overlap exists only in the Pthreads version\n");
+    return 1;
+  }
+#endif
+  if (!bad && overlap && !adaptive) {
+    fprintf(stderr, "-overlap needs the adaptive tree\n");
+    return 1;
+  }
 #ifndef FIXED_TREE   /* το ορίζει το Makefile μόνο για το seq */
   if (!bad && !adaptive) {
     fprintf(stderr, "the fixed tree exists only in the sequential version\n");
@@ -131,7 +162,7 @@ int main(int argc, char **argv) {
   if (bad || !base || reps < 0 || L == 0 || L > 12 || D < 1 || D > 31) {
     fprintf(stderr, "usage: %s data/<graph> [-t reps] [-tree fixed|adaptive] "
                     "[-L levels (1..12)] [-m points] [-D depth (1..31)] [-theta angle] "
-                    "[-direct] [-fuse] [-o directory]\n", argv[0]);
+                    "[-direct] [-fuse] [-overlap] [-o directory]\n", argv[0]);
     return 1;
   }
 
@@ -159,7 +190,7 @@ int main(int argc, char **argv) {
          (long long)G.n, (long long)G.nnz, S.u, S.theta);
 
   run_t r = { .G = &G, .Y = S.Y0, .u = S.u, .theta = S.theta,
-              .adaptive = adaptive, .L = L, .m = m, .D = D, .fuse = fuse };
+              .adaptive = adaptive, .L = L, .m = m, .D = D, .fuse = fuse, .overlap = overlap };
   r.beta = alloc((size_t)G.n, sizeof(double));
   r.unif = alloc((size_t)G.n, sizeof(double));
   r.cond = alloc((size_t)G.nnz, sizeof(double));
@@ -170,9 +201,10 @@ int main(int argc, char **argv) {
 
   /* ---- Ο υπολογισμός: μία φορά, ή προθέρμανση και μετά reps φορές ---- */
   double t[NPHASE], *samples = alloc((size_t)(reps > 0 ? reps : 1) * NPHASE, sizeof(double));
+  double *totals = alloc((size_t)(reps > 0 ? reps : 1), sizeof(double));
   run_once(&r, t);
   for (int k = 0; k < reps; k++) {
-    run_once(&r, t);
+    totals[k] = run_once(&r, t);
     for (int ph = 0; ph < NPHASE; ph++) samples[ph * reps + k] = t[ph];
   }
 
@@ -242,23 +274,29 @@ int main(int argc, char **argv) {
     }
     printf("times over %d runs after a warm-up (ms)   median       min\n", reps);
     if (fuse) printf("  (-fuse: \"P: symmetrize\" includes the attraction)\n");
+    if (overlap) printf("  (-overlap: the two branches run at the same time; their phases overlap)\n");
     for (int ph = 0; ph < NPHASE; ph++)
       printf("  %-20s              %10.3f %10.3f\n", PHASE[ph], 1e3 * med[ph], 1e3 * mn[ph]);
+    double tot_min = totals[0];
+    for (int k = 1; k < reps; k++) if (totals[k] < tot_min) tot_min = totals[k];
+    double tot_med = median(totals, reps);
+    printf("  %-20s              %10.3f %10.3f\n", "total (wall)", 1e3 * tot_med, 1e3 * tot_min);
     if (direct)
       printf("  exact, O(n^2) (min)                           %10.3f   (%.1f times the "
              "tree's build + centers + walk)\n", 1e3 * t_direct,
              t_direct / (med[T_BUILD] + med[T_CENTERS] + med[T_WALK]));
     /* Μία γραμμή για τα scripts, με τους διάμεσους (scripts/sweep_*.sh). Η τελευταία
-     * στήλη: 1 με -fuse (τότε η έλξη είναι μέσα στη συμμετρικοποίηση). */
-    printf("csv,%s,%lld,%lld,%s,%d,%d,%d,%lld,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4e,%.4e,%d\n",
+     * στήλες: -fuse (1: η έλξη είναι μέσα στη συμμετρικοποίηση), -overlap, και ο συνολικός
+     * χρόνος (wall, διάμεσος). */
+    printf("csv,%s,%lld,%lld,%s,%d,%d,%d,%lld,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4e,%.4e,%d,%d,%.4f\n",
            base, (long long)G.n, (long long)G.nnz, tree, adaptive ? 0 : L, m, adaptive ? D : 0,
            (long long)nquad, 1e3 * med[T_COND], 1e3 * med[T_SYM], 1e3 * med[T_ATTR],
            1e3 * med[T_BUILD], 1e3 * med[T_CENTERS], 1e3 * med[T_WALK], 1e3 * med[T_GRAD],
-           err_F, err_Z, fuse);
+           err_F, err_Z, fuse, overlap, 1e3 * tot_med);
   }
 
   if (adaptive) atree_free(&r.at); else ftree_free(&r.ft);
-  free(samples); free(r.beta); free(r.unif); free(r.cond); free(r.P);
+  free(samples); free(totals); free(r.beta); free(r.unif); free(r.cond); free(r.P);
   free(r.Fattr); free(r.Frep); free(r.grad);
   free(G.idx); free_graph(&W); free(S.Y0); free(R.beta); free(R.Fattr); free(R.Frep);
   return 0;

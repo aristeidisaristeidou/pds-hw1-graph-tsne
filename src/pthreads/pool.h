@@ -53,13 +53,21 @@ void par_for(team_t *T, int64_t n, int64_t chunk, chunk_fn fn, void *ctx, int fe
  * κάθε μονάδα κοστίζει το ίδιο). */
 void par_static(team_t *T, int64_t n, chunk_fn fn, void *ctx);
 
-/* Μια θέση 8 doubles ανά μέλος, σε δική της γραμμή cache (64 bytes): εκεί αφήνει κάθε μέλος
+/* Μια θέση 8 doubles ανά thread, σε δική της γραμμή cache (64 bytes): εκεί αφήνει κάθε μέλος
  * τα μερικά του αθροίσματα (Z, min/max), και ο αρχηγός τα προσθέτει με τη σειρά 0, 1, ...
- * Κανένα atomic, κανένα false sharing (σημείο 5). */
+ * Κανένα atomic, κανένα false sharing (σημείο 5). team_slot(T, t): η θέση του μέλους t·
+ * team_slot_at(T, g), g = 0 ... team_nslots(T)-1: όλες οι θέσεις, και των βοηθών (επικάλυψη). */
 double *team_slot(team_t *T, int t);
+double *team_slot_at(team_t *T, int g);
+int team_nslots(const team_t *T);
+
+/* Επικάλυψη (σημείο 17): τα threads 0 ... k-1 τρέχουν fnA(ctx) ως μία ομάδα και τα k ... P-1
+ * fnB(ctx) ως άλλη, ταυτόχρονα· όποια τελειώσει πρώτη βοηθά την άλλη στις par_for της.
+ * Καλείται από το κύριο thread, έξω από δουλειά. Με 1 thread: fnA και μετά fnB. */
+void team_split_run(int k, void (*fnA)(void *), void (*fnB)(void *), void *ctx);
 
 /* ---- Μέτρηση ανά thread (σημείο 16), μόνο με -DTSNE_PROFILE -------------------------- */
-enum { PH_COND, PH_SYM, PH_ATTR, PH_BUILD, PH_CENTERS, PH_WALK, PH_GRAD, PH_DIRECT, PH_N };
+enum { PH_COND, PH_SYM, PH_ATTR, PH_BUILD, PH_CENTERS, PH_WALK, PH_GRAD, PH_DIRECT, PH_SPLIT, PH_N };
 #ifdef TSNE_PROFILE
 void prof_phase(team_t *T, int ph);   /* «οι επόμενες δουλειές ανήκουν στη φάση ph» */
 #define PROF_PHASE(T, ph) prof_phase((T), (ph))

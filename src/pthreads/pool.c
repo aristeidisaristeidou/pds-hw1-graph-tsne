@@ -41,7 +41,10 @@ struct team {
   int base;                        /* ο αριθμός του μέλους 0 στη δεξαμενή (για τη μέτρηση) */
   job_fn fn;                       /* η τρέχουσα δουλειά (NULL: τέλος, τα threads φεύγουν) */
   void *ctx;
-  double *slot;                    /* size x 8 doubles, βλ. team_slot */
+  double *slot;                    /* P x 8 doubles: μία θέση για ΚΑΘΕ thread της δεξαμενής
+                                    * (βλ. team_slot: και οι βοηθοί από άλλη ομάδα έχουν θέση) */
+  int helpable;                    /* ομάδα της επικάλυψης: δέχεται βοηθούς στις par_for */
+  unsigned gen_base;               /* το job_gen στην αρχή μιας επικάλυψης (team_split_run) */
   pthread_mutex_t mtx;             /* για τον ύπνο: όποιος κοιμάται, κοιμάται εδώ */
   pthread_cond_t cv;
   pthread_barrier_t pb_start, pb_end, pb_mid;   /* μόνο με TSNE_WAIT=pbarrier */
@@ -51,6 +54,10 @@ struct team {
   _Alignas(LINE) atomic_int bar_count;   /* team_barrier: πόσοι λείπουν ακόμα */
   _Alignas(LINE) atomic_uint bar_gen;    /* team_barrier: +1 κάθε φορά που ανοίγει */
   _Alignas(LINE) atomic_int sleepers;    /* πόσοι κοιμούνται (να ξέρουμε αν θέλει ξύπνημα) */
+  _Alignas(LINE) _Atomic(void *) open;   /* η τρέχουσα par_for, για τους βοηθούς (ή NULL) */
+  _Alignas(LINE) atomic_int helpers;     /* πόσοι βοηθοί κοιτάζουν αυτή τη στιγμή το open */
+  _Alignas(LINE) atomic_llong done_chunks; /* πόσα κομμάτια της τρέχουσας par_for τελείωσαν */
+  _Alignas(LINE) atomic_int branch_done; /* ο κλάδος αυτής της ομάδας τελείωσε (επικάλυψη) */
 #ifdef TSNE_PROFILE
   _Alignas(LINE) int phase;              /* σε ποια φάση ανήκουν οι δουλειές (prof_phase) */
   double t_pub;                          /* πότε δόθηκε η τρέχουσα δουλειά */
@@ -87,7 +94,7 @@ static void *xalloc(size_t bytes) {
  * σε όλους τους άλλους. */
 #ifdef TSNE_PROFILE
 static const char *PHNAME[PH_N] = {"beta", "symmetrize", "attraction", "build", "centers",
-                                   "walk", "gradient", "direct"};
+                                   "walk", "gradient", "direct", "overlap"};
 typedef struct {
   double work[PH_N], bar[PH_N], start[PH_N], endw[PH_N];
   long long chunks[PH_N], jobs[PH_N];
@@ -95,9 +102,10 @@ typedef struct {
 static prof_t *PROF;
 static long long CALLS[PH_N];      /* πόσες φορές άρχισε κάθε φάση (1η = προθέρμανση) */
 static double JOBTIME[PH_N];       /* χρόνος του αρχηγού μέσα σε δουλειές */
-#define COUNTING(T) (CALLS[(T)->phase] > 1)
+#define COUNTING(T) (__atomic_load_n(&CALLS[(T)->phase], __ATOMIC_RELAXED) > 1)
 
-void prof_phase(team_t *T, int ph) { T->phase = ph; CALLS[ph]++; }
+/* Με επικάλυψη, δύο αρχηγοί αλλάζουν φάσεις ταυτόχρονα: γι' αυτό atomic. */
+void prof_phase(team_t *T, int ph) { T->phase = ph; __atomic_fetch_add(&CALLS[ph], 1, __ATOMIC_RELAXED); }
 
 static void prof_print(void) {
   printf("per-thread profile (ms per run, warm-up excluded; threads = %d)\n", P);
@@ -188,11 +196,10 @@ static void run_member(team_t *T, int t) {
 }
 
 /* Τα μέλη 1 ... size-1: περιμένουν δουλειά, την κάνουν, ξαναπεριμένουν. Επιστρέφει όταν η
- * δουλειά είναι NULL (τέλος). Το seen αρχίζει από 0, την αρχική τιμή του job_gen, και όχι
- * από ό,τι διαβάσουμε τώρα: μπορεί ο αρχηγός να έχει ήδη δώσει την πρώτη δουλειά πριν
- * ξεκινήσει αυτό το thread. */
-static void serve(team_t *T, int t) {
-  unsigned seen = 0;
+ * δουλειά είναι NULL (τέλος). Το seen αρχίζει από την τιμή του job_gen ΠΡΙΝ από την πρώτη
+ * δουλειά (0 για τη δεξαμενή, gen_base για τις ομάδες της επικάλυψης), και όχι από ό,τι
+ * διαβάσουμε τώρα: μπορεί ο αρχηγός να έχει ήδη δώσει την πρώτη δουλειά πριν φτάσουμε εδώ. */
+static void serve(team_t *T, int t, unsigned seen) {
   for (;;) {
     if (PBARRIER) {
       pthread_barrier_wait(&T->pb_start);
@@ -285,6 +292,7 @@ static void pfor_job(int t, void *c) {
   while ((k = atomic_fetch_add_explicit(&a->T->next, 1, memory_order_relaxed)) < a->nchunks) {
     int64_t lo = k * a->chunk, hi = lo + a->chunk < a->n ? lo + a->chunk : a->n;
     a->fn(lo, hi, t, a->ctx);
+    if (a->T->helpable) atomic_fetch_add(&a->T->done_chunks, 1);
     taken++;
   }
   if (a->fence) _mm_sfence();
@@ -300,7 +308,21 @@ void par_for(team_t *T, int64_t n, int64_t chunk, chunk_fn fn, void *ctx, int fe
   if (chunk < 1) chunk = 1;
   pfor_t a = {T, fn, ctx, n, chunk, (n + chunk - 1) / chunk, fence};
   atomic_store_explicit(&T->next, 0, memory_order_relaxed);   /* το δημοσιεύει η team_run */
+  if (T->helpable) {
+    /* Επικάλυψη: από εδώ μπορούν να παίρνουν κομμάτια και βοηθοί από την άλλη ομάδα (help). */
+    atomic_store_explicit(&T->done_chunks, 0, memory_order_relaxed);
+    atomic_store(&T->open, &a);
+  }
   team_run(T, pfor_job, &a);
+  if (T->helpable) {
+    /* Τέλος μόνο όταν τελειώσουν και τα κομμάτια των βοηθών (τα μέλη έχουν ήδη τελειώσει)·
+     * και κανένας βοηθός δεν κρατά πια δείκτη στο a, που είναι στη στοίβα μας. Ο βοηθός
+     * αυξάνει το helpers ΠΡΙΝ διαβάσει το open, εμείς μηδενίζουμε το open ΠΡΙΝ κοιτάξουμε το
+     * helpers (seq_cst): αν είδε το παλιό open, τον βλέπουμε στο helpers και τον περιμένουμε. */
+    while (atomic_load(&T->done_chunks) < a.nchunks) _mm_pause();
+    atomic_store(&T->open, NULL);
+    while (atomic_load(&T->helpers) > 0) _mm_pause();
+  }
 }
 
 typedef struct { chunk_fn fn; void *ctx; int64_t n; int p; } pstatic_t;
@@ -317,7 +339,12 @@ void par_static(team_t *T, int64_t n, chunk_fn fn, void *ctx) {
   team_run(T, pstatic_job, &a);
 }
 
-double *team_slot(team_t *T, int t) { return T->slot + (size_t)t * 8; }
+/* Η θέση του thread base + t της δεξαμενής. Ένας βοηθός από άλλη ομάδα καλείται με t = (ο
+ * αριθμός του στη δεξαμενή) - base, που μπορεί να είναι και αρνητικό: παίρνει έτσι τη ΔΙΚΗ του
+ * θέση, και τα αθροίσματά του δεν χάνονται (βλ. walk.c: άθροισμα σε όλες τις θέσεις). */
+double *team_slot(team_t *T, int t) { return T->slot + (size_t)(T->base + t) * 8; }
+double *team_slot_at(team_t *T, int g) { return T->slot + (size_t)g * 8; }
+int team_nslots(const team_t *T) { (void)T; return P; }
 int team_size(const team_t *T) { return T->size; }
 
 /* ---- Δημιουργία ------------------------------------------------------------------------- */
@@ -326,7 +353,7 @@ static team_t *team_new(int size, int base) {
   team_t *T = xalloc(sizeof *T);
   T->size = size;
   T->base = base;
-  T->slot = xalloc((size_t)size * 8 * sizeof(double));
+  T->slot = xalloc((size_t)P * 8 * sizeof(double));
   pthread_mutex_init(&T->mtx, NULL);
   pthread_cond_init(&T->cv, NULL);
   pthread_barrier_init(&T->pb_start, NULL, (unsigned)size);
@@ -337,6 +364,115 @@ static team_t *team_new(int size, int base) {
   T->t_end = xalloc((size_t)size * 8 * sizeof(double));
 #endif
   return T;
+}
+
+static void team_free(team_t *T) {
+  pthread_mutex_destroy(&T->mtx);
+  pthread_cond_destroy(&T->cv);
+  pthread_barrier_destroy(&T->pb_start);
+  pthread_barrier_destroy(&T->pb_end);
+  pthread_barrier_destroy(&T->pb_mid);
+  free(T->slot);
+#ifdef TSNE_PROFILE
+  free(T->t_end);
+#endif
+  free(T);
+}
+
+/* ---- Επικάλυψη: δύο ομάδες ταυτόχρονα, με «βοήθεια» (σημείο 17) -----------------------------
+ *
+ * Τα threads 0 ... k-1 γίνονται η ομάδα 0 (αρχηγός το 0, δηλαδή το κύριο thread), τα k ... P-1
+ * η ομάδα 1 (αρχηγός το k). Κάθε αρχηγός τρέχει τον κλάδο του με τρέχουσα ομάδα τη δική του
+ * (team_current), άρα οι φάσεις μοιράζουν τη δουλειά τους μόνο στα μέλη της.
+ *
+ * Βοήθεια: όταν μια ομάδα τελειώσει τον κλάδο της, όλα της τα threads παίρνουν κομμάτια από
+ * όποια par_for τρέχει εκείνη τη στιγμή η άλλη ομάδα (ίδιος μετρητής κομματιών), ώσπου να
+ * τελειώσει κι εκείνη. Έτσι ένα λάθος μοίρασμα των threads διορθώνεται μόνο του: αν ο ένας
+ * κλάδος είναι πολύ μικρότερος (com-Amazon), τα threads του πάνε στον άλλον. Οι δουλειές που
+ * δεν είναι par_for (ίσα μπλοκ, radix, μετρητές της συμμετρικοποίησης) θέλουν ακριβώς τα μέλη
+ * της ομάδας και δεν δέχονται βοηθούς: εκεί οι βοηθοί περιμένουν την επόμενη par_for. */
+static team_t *SPLIT[2];
+static int SPLIT_K;
+
+static void help(team_t *O, int g) {
+  int t = g - O->base;                    /* βλ. team_slot */
+  while (!atomic_load(&O->branch_done)) {
+    atomic_fetch_add(&O->helpers, 1);
+    pfor_t *a = atomic_load(&O->open);
+    int64_t taken = 0;
+    if (a) {
+      int64_t k;
+      while ((k = atomic_fetch_add_explicit(&O->next, 1, memory_order_relaxed)) < a->nchunks) {
+        int64_t lo = k * a->chunk, hi = lo + a->chunk < a->n ? lo + a->chunk : a->n;
+        a->fn(lo, hi, t, a->ctx);
+        atomic_fetch_add(&O->done_chunks, 1);
+        taken++;
+      }
+      if (taken && a->fence) _mm_sfence();
+#ifdef TSNE_PROFILE
+      if (taken && COUNTING(O)) PROF[g].chunks[O->phase] += taken;
+#endif
+    }
+    atomic_fetch_sub(&O->helpers, 1);
+    if (!taken) {
+      if (PBARRIER) sched_yield();        /* p > πυρήνες: να μην κλέβουμε τον πυρήνα */
+      else _mm_pause();
+    }
+  }
+}
+
+/* Ο αρχηγός τελείωσε τον κλάδο: δουλειά NULL (τα μέλη βγαίνουν από τη serve) και branch_done. */
+static void team_end(team_t *T) {
+  T->fn = NULL;
+  if (T->size > 1) {
+    if (PBARRIER) {
+      pthread_barrier_wait(&T->pb_start);
+    } else {
+      atomic_fetch_add(&T->job_gen, 1);
+      notify(T);
+    }
+  }
+  atomic_store(&T->branch_done, 1);
+}
+
+typedef struct { int k; void (*fn[2])(void *); void *ctx; } split_t;
+
+static void split_job(int t, void *c) {
+  split_t *a = c;
+  int side = t < a->k ? 0 : 1;
+  team_t *T = SPLIT[side], *O = SPLIT[1 - side];
+  int i = t - T->base;                    /* ο αριθμός μου μέσα στην ομάδα μου */
+  if (i == 0) {
+    team_t *old = CUR;
+    CUR = T;
+    a->fn[side](a->ctx);
+    CUR = old;
+    team_end(T);
+  } else {
+    serve(T, i, T->gen_base);
+  }
+  help(O, t);
+}
+
+void team_split_run(int k, void (*fnA)(void *), void (*fnB)(void *), void *ctx) {
+  team_t *R = team_current();
+  if (R != ROOT || P < 2) { fnA(ctx); fnB(ctx); return; }   /* 1 thread: ο ένας μετά τον άλλον */
+  if (k < 1) k = 1;
+  if (k > P - 1) k = P - 1;
+  if (SPLIT_K != k) {
+    for (int s = 0; s < 2; s++) if (SPLIT[s]) team_free(SPLIT[s]);
+    SPLIT[0] = team_new(k, 0);
+    SPLIT[1] = team_new(P - k, k);
+    SPLIT[0]->helpable = SPLIT[1]->helpable = 1;
+    SPLIT_K = k;
+  }
+  for (int s = 0; s < 2; s++) {
+    SPLIT[s]->gen_base = atomic_load(&SPLIT[s]->job_gen);
+    atomic_store(&SPLIT[s]->branch_done, 0);
+  }
+  split_t a = {k, {fnA, fnB}, ctx};
+  PROF_PHASE(ROOT, PH_SPLIT);
+  team_run(ROOT, split_job, &a);
 }
 
 /* TSNE_PIN=1: η σειρά των πυρήνων. Πρώτα ένα hardware thread από κάθε φυσικό πυρήνα, μετά τα
@@ -373,7 +509,7 @@ static void *worker(void *arg) {
   int t = (int)(intptr_t)arg;
   pin_self(t);
   CUR = ROOT;
-  serve(ROOT, t);
+  serve(ROOT, t, 0);
   return NULL;
 }
 

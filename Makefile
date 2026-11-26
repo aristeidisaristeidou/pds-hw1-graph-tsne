@@ -49,7 +49,7 @@ CC_openmp   := $(CC)
 CC_cilk     := $(CILKCC)
 
 FLAGS_seq      := -DFIXED_TREE   # το fixed δέντρο υπάρχει μόνο εδώ (σύγκριση στο report)
-FLAGS_pthreads := -pthread
+FLAGS_pthreads := -pthread -DTSNE_HAVE_OVERLAP   # -overlap (src/pthreads/overlap.c)
 FLAGS_openmp   := -fopenmp
 FLAGS_cilk     := -fopencilk
 
@@ -120,7 +120,7 @@ build/tsne_pthreads_prof: $(OBJ_pthreads_prof)
 	$(CC) -pthread -o $@ $^ $(LDLIBS)
 build/pthreads_prof/%.o: %.c
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -pthread -DTSNE_PROFILE -MMD -MP -c -o $@ $<
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FLAGS_pthreads) -DTSNE_PROFILE -MMD -MP -c -o $@ $<
 build/pthreads_prof/src/common/bisect.o: CFLAGS += $(FAST_pthreads)
 -include $(OBJ_pthreads_prof:.o=.d)
 
