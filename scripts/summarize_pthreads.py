@@ -21,7 +21,7 @@ for r in rows:
         order.append(r["variant"])
     R[(r["graph"], int(r["p"]), r["variant"])].append([float(r[k]) for k in PH])
 for g in ("k49_norm_10NN", "com-Amazon", "coPapersDBLP"):
-    for p in (8, 14, 15, 16, 24, 32):
+    for p in sorted({int(r["p"]) for r in rows}):
         keys = [v for v in order if (g, p, v) in R]
         if not keys:
             continue
