@@ -405,6 +405,9 @@ walk 22,8 / 268 / 431· gradient 0,07 / 0,8 / 1,7.
 (spin 1 → 10 ms στα 16: 12,23 → 8,95). Αλλού μέσα στον θόρυβο. p > 16: προεπιλογή = `passive` (η
 libgomp κόβει μόνη της το spin). Cilk: το runtime δέχεται μόνο `CILK_NWORKERS`, `CILK_DEQDEPTH`,
 `CILK_FIBER_POOL`, `CILK_STACKSIZE`, `CILK_ALERT`, `CILK_DEBUG`· καμία ρύθμιση αναμονής → περίπτωση Β.
+**Αποφάσεις του χρήστη (27/11):** OpenMP με **`GOMP_SPINCOUNT=3000000`** σε όλες τις μετρήσεις (μπαίνει στα
+scripts, γράφεται στο report)· **ναι** στο τεστ αντοχής σε συνθετικό ~1 εκατ. κόμβων (μετά την
+επικάλυψη)· επόμενο: η επικάλυψη στα Pthreads.
 
 ### Τεστ προτεραιότητας μέσα στο WSL (27/11, `scripts/priority_test.sh`)
 
