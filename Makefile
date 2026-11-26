@@ -7,6 +7,7 @@
 #   make cilk         build/tsne_cilk       (OpenCilk clang -fopencilk)
 #   make seq_clang    build/tsne_seq_clang  (το σειριακό με clang: βάση για το speedup του Cilk)
 #   make pthreads_prof build/tsne_pthreads_prof (Pthreads με χρόνους ανά thread, -DTSNE_PROFILE)
+#   make pool_bench   build/pool_bench      (κόστος άδειας δουλειάς / barrier / create-join)
 #   make calibrate    build/calibrate       (τι μπορεί το μηχάνημα)
 #   make info         compilers και σημαίες
 #   make clean
@@ -66,7 +67,7 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean calibrate seq_clang pthreads_prof $(VERSIONS)
+.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
@@ -122,6 +123,13 @@ build/pthreads_prof/%.o: %.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -pthread -DTSNE_PROFILE -MMD -MP -c -o $@ $<
 build/pthreads_prof/src/common/bisect.o: CFLAGS += $(FAST_pthreads)
 -include $(OBJ_pthreads_prof:.o=.d)
+
+# Πόσο κοστίζει μια άδεια δουλειά της δεξαμενής, ένα barrier, και ένα pthread_create/join
+# (σημείο 1 του σχεδίου των Pthreads).
+pool_bench: build/pool_bench
+build/pool_bench: scripts/pool_bench.c src/pthreads/pool.c src/pthreads/pool.h src/common/check.c
+	@mkdir -p build
+	$(CC) $(CPPFLAGS) -Isrc/pthreads $(CFLAGS) -pthread -o $@ scripts/pool_bench.c src/pthreads/pool.c src/common/check.c -lm
 
 # Τι μπορεί το μηχάνημα (εύρος ζώνης μνήμης, αριθμητική) ανά αριθμό threads.
 calibrate: build/calibrate
