@@ -13,11 +13,12 @@
  * στο τέλος της δουλειάς κάθε worker· με κομμάτια μπαίνει ένα ανά κομμάτι. (Ένα sfence
  * μετά από κάθε γραμμή κόστιζε 33 ms έναντι 6 στη συμμετρικοποίηση του com-Amazon.)
  * Η μεταβλητή περιβάλλοντος TSNE_GRAIN διαλέγει το μέγεθος χωρίς νέο build:
- *   TSNE_GRAIN=64 (προεπιλογή)  64 γραμμές, όπως το dynamic,64 στο OpenMP
- *   TSNE_GRAIN=<αριθμός>        τόσες γραμμές
- *   TSNE_GRAIN=auto             όσες θα διάλεγε το ίδιο το Cilk: min(2048, n / (8 workers))
- *   TSNE_GRAIN=rule             ~GRAIN_NNZ μη μηδενικά ανά κομμάτι γραμμών (64 σημεία στο
- *                               walk), το πολύ n / (8 workers): ο ίδιος κανόνας με το OpenMP
+ *   (κενή) ή rule         ~GRAIN_NNZ μη μηδενικά ανά κομμάτι γραμμών (64 σημεία στο walk),
+ *                         το πολύ n / (8 workers): ο ίδιος κανόνας με το OpenMP, όπου
+ *                         εξηγείται γιατί (src/openmp/split.h)· στο Cilk το grain σχεδόν δεν
+ *                         έχει σημασία, ο κανόνας κρατά απλώς τις δύο εκδόσεις ίδιες
+ *   TSNE_GRAIN=<αριθμός>  τόσες γραμμές
+ *   TSNE_GRAIN=auto       όσες θα διάλεγε το ίδιο το Cilk: min(2048, n / (8 workers))
  */
 #ifndef GRAIN_H
 #define GRAIN_H
@@ -38,11 +39,11 @@ static inline int64_t chunk_size(int64_t n, int64_t rule_chunk) {
     int64_t g = cap;
     return g < 1 ? 1 : g > 2048 ? 2048 : g;
   }
-  if (s && !strcmp(s, "rule")) {
+  if (!s || !strcmp(s, "rule")) {
     int64_t g = rule_chunk < cap ? rule_chunk : cap;
     return g < 1 ? 1 : g;
   }
-  int64_t g = s ? atoll(s) : 64;
+  int64_t g = atoll(s);
   return g > 0 ? g : 64;
 }
 

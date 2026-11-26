@@ -5,6 +5,7 @@
 #   make pthreads     build/tsne_pthreads   (gcc -pthread)
 #   make openmp       build/tsne_openmp     (gcc -fopenmp)
 #   make cilk         build/tsne_cilk       (OpenCilk clang -fopencilk)
+#   make seq_clang    build/tsne_seq_clang  (το σειριακό με clang: βάση για το speedup του Cilk)
 #   make calibrate    build/calibrate       (τι μπορεί το μηχάνημα)
 #   make info         compilers και σημαίες
 #   make clean
@@ -64,7 +65,7 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean calibrate $(VERSIONS)
+.PHONY: all info clean calibrate seq_clang $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
@@ -93,6 +94,19 @@ build/$(1)/src/common/bisect.o: CFLAGS += $$(FAST_$(1))
 -include $$(OBJ_$(1):.o=.d)
 endef
 $(foreach v,$(VERSIONS),$(eval $(call VERSION_RULES,$(v))))
+
+# Το σειριακό, χτισμένο με τον compiler του OpenCilk (clang) και τις ίδιες σημαίες: η βάση για
+# το speedup του Cilk, ώστε να μη χρεώνεται στο Cilk ό,τι οφείλεται στον compiler.
+SRC_seq_clang := $(COMMON_SRC) $(wildcard src/seq/*.c)
+OBJ_seq_clang := $(patsubst %.c,build/seq_clang/%.o,$(SRC_seq_clang))
+seq_clang: build/tsne_seq_clang
+build/tsne_seq_clang: $(OBJ_seq_clang)
+	$(CILKCC) -o $@ $^ $(LDLIBS)
+build/seq_clang/%.o: %.c
+	@mkdir -p $(@D)
+	$(CILKCC) $(CPPFLAGS) $(CFLAGS) $(FLAGS_seq) -MMD -MP -c -o $@ $<
+build/seq_clang/src/common/bisect.o: CFLAGS += $(FAST_cilk)
+-include $(OBJ_seq_clang:.o=.d)
 
 # Τι μπορεί το μηχάνημα (εύρος ζώνης μνήμης, αριθμητική) ανά αριθμό threads.
 calibrate: build/calibrate
