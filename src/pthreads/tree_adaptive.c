@@ -4,6 +4,7 @@
  * σημεία στη νέα σειρά, quads επίπεδο προς επίπεδο· κέντρα από κάτω προς τα πάνω. */
 #include "bh.h"
 #include "pool.h"
+#include "radix.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,10 +84,11 @@ static void permute_chunk(int64_t lo, int64_t hi, int t, void *c) {
   }
 }
 
-/* ---- Radix sort: όλα τα περάσματα σε μία δουλειά, με barriers ανάμεσα (όπως στο OpenMP:
- *      μετρά το μπλοκ του -> barrier -> ο αρχηγός κάνει τα ιστογράμματα αρχικές θέσεις ->
- *      barrier -> μετακινεί το μπλοκ του -> barrier). Η σειρά του διπλού βρόχου κρατά την
- *      ταξινόμηση ευσταθή, άρα ίδια με τη σειριακή όσα threads κι αν έχουμε. ---- */
+/* ---- Radix sort: όλα τα περάσματα σε μία δουλειά, με barriers ανάμεσα: μετρά το μπλοκ του
+ *      -> barrier -> τα σύνολα των ψηφίων του κομματιού του (radix.h) -> barrier -> οι αρχικές
+ *      θέσεις των ψηφίων του -> barrier -> μετακινεί το μπλοκ του -> barrier. Το prefix sum
+ *      γίνεται παράλληλα (πριν: μόνο ο αρχηγός, ~0,55 ms ανά εκτέλεση στο k49 με 15-16
+ *      threads)· οι θέσεις είναι ίδιες με τις σειριακές, άρα και η ταξινόμηση. ---- */
 typedef struct { team_t *team; atree_t *T; int64_t n; int passes; } radix_t;
 
 static void radix_job(int t, void *c) {
@@ -104,14 +106,14 @@ static void radix_job(int t, void *c) {
     memset(h, 0, RADIX * sizeof *h);
     for (int64_t i = lo; i < hi; i++) h[(k[i] >> shift) & (RADIX - 1)]++;
     team_barrier(a->team, t);                 /* όλα τα ιστογράμματα έτοιμα */
-    if (t == 0) {
-      int64_t sum = 0;
-      for (int b = 0; b < RADIX; b++)
-        for (int u = 0; u < p; u++) {
-          int64_t *cc = &T->hist[(size_t)u * RADIX + b];
-          int64_t v = *cc; *cc = sum; sum += v;
-        }
-    }
+    int64_t *tot = T->hist + (size_t)p * RADIX;   /* ανά ψηφίο (radix.h) */
+    int64_t *rs = tot + RADIX;                    /* ανά thread: πόσα κλειδιά στο κομμάτι του */
+    int d0 = RADIX * t / p, d1 = RADIX * (t + 1) / p;
+    rs[t] = radix_digit_totals(T->hist, p, RADIX, d0, d1, tot);
+    team_barrier(a->team, t);                 /* όλα τα σύνολα έτοιμα */
+    int64_t base = 0;
+    for (int u = 0; u < t; u++) base += rs[u];
+    radix_digit_offsets(T->hist, p, RADIX, d0, d1, base, tot);
     team_barrier(a->team, t);                 /* οι αρχικές θέσεις έτοιμες */
     for (int64_t i = lo; i < hi; i++) {
       int64_t q = h[(k[i] >> shift) & (RADIX - 1)]++;
@@ -199,9 +201,10 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
     T->capacity = 1024;
     B->quad = xmalloc((size_t)T->capacity * sizeof *B->quad);
   }
-  if (T->hist_threads < p) {                 /* ένα ιστόγραμμα 16 KB ανά thread */
+  if (T->hist_threads < p) {                 /* ένα ιστόγραμμα 16 KB ανά thread, και δύο ακόμα
+                                              * γραμμές για το prefix sum (radix.h) */
     free(T->hist);
-    T->hist = xmalloc((size_t)p * RADIX * sizeof *T->hist);
+    T->hist = xmalloc((size_t)(p + 2) * RADIX * sizeof *T->hist);
     T->hist_threads = p;
   }
   B->n = n; B->levels = D; B->root_leaf = (n <= m);

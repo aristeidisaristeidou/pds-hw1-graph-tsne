@@ -3,15 +3,22 @@
  * Πώς περιμένει ένα thread (σημείο 2 του σχεδίου, CLAUDE.md):
  *   - spin: ξαναδιαβάζει μια μεταβλητή σε βρόχο, με _mm_pause() (λέει στον πυρήνα ότι
  *     περιμένουμε, ώστε να μην καίει πόρους του δεύτερου hardware thread). Ξυπνά σε
- *     ~100 ns, αλλά κρατά τον πυρήνα πιασμένο.
- *   - ύπνος: pthread_cond_wait. Ελευθερώνει τον πυρήνα, αλλά το ξύπνημα κοστίζει μερικά μs.
- * Κάνουμε spin για SPIN μs και μετά κοιμόμαστε, όπως η libgomp. Ο κανόνας: όταν τα threads
- * είναι ως όσοι οι λογικοί πυρήνες, κανείς άλλος δεν θέλει τον πυρήνα, άρα αξίζει το spin·
- * όταν είναι περισσότερα (24, 32), ένα thread που κάνει spin κλέβει τον πυρήνα από ένα άλλο
- * που έχει δουλειά, άρα κοιμόμαστε σχεδόν αμέσως (SPIN_OVER_US).
- * Το SPIN_US είναι υπερπαράμετρος (μετριέται, TSNE_SPIN_US)· σε μs και όχι σε επαναλήψεις,
- * ώστε να μην εξαρτάται από την ταχύτητα του επεξεργαστή.
- * TSNE_WAIT=pbarrier: αντί για όλα αυτά, pthread_barrier (κοιμάται αμέσως· σημείο 2α).
+ *     ~0,5 μs, αλλά κρατά τον πυρήνα πιασμένο.
+ *   - ύπνος: pthread_cond_wait ή pthread_barrier. Ελευθερώνει τον πυρήνα, αλλά στο WSL2 το
+ *     ξύπνημα κοστίζει ~15 μs ανά thread: μια άδεια δουλειά ~250 μs στα 16 threads, έναντι
+ *     ~0,6 μs με spin (scripts/pool_bench.c, results/timings/pool_bench_2026-11-27.csv).
+ * Ο κανόνας, από τη μέτρηση (results/timings/pthreads_wait_2026-11-27.csv, 3 γραφήματα):
+ *   - p <= λογικοί πυρήνες: spin SPIN_US_DEFAULT = 10 ms, μετά ύπνος. Κανείς άλλος δεν θέλει
+ *     τον πυρήνα, και ένα spin που καλύπτει τα κενά ανάμεσα στις δουλειές (ο αρχηγός κάνει
+ *     σειριακά κομμάτια, π.χ. τα prefix sums των επιπέδων) δεν αφήνει κανένα thread να
+ *     κοιμηθεί μέσα σε μια εκτέλεση. Spin 10 ms: μέσα σε 5% από το καλύτερο σε 11 από 12
+ *     (γράφημα, p = 8, 14, 15, 16)· 1 ms σε 10 από 12· ύπνος αμέσως 10-75% πιο αργός.
+ *   - p > λογικοί πυρήνες (24, 32): pthread_barrier. Ένα thread που κάνει spin κλέβει τον πυρήνα
+ *     από ένα που δουλεύει (spin 1 ms: 2-4 φορές πιο αργό)· και για τον ύπνο το pthread_barrier
+ *     είναι πιο γρήγορο από το δικό μας cond_wait (barrier 189 έναντι 344 μs στα 24 threads).
+ *     Καλύτερο και στα 6 σημεία (3 γραφήματα x 24, 32).
+ * Για τις μετρήσεις: TSNE_SPIN_US=<μs> επιβάλλει spin (και για p > πυρήνες), TSNE_WAIT=pbarrier
+ * επιβάλλει pthread_barrier, TSNE_WAIT=spin επιβάλλει spin με την προεπιλεγμένη διάρκεια.
  */
 #define _GNU_SOURCE
 #include "pool.h"
@@ -25,8 +32,7 @@
 #include <unistd.h>
 
 #define LINE 64                    /* μία γραμμή cache */
-#define SPIN_US_DEFAULT 1000.0     /* προσωρινό, θα βγει από τη μέτρηση του σημείου 2 */
-#define SPIN_OVER_US 2.0           /* p > λογικοί πυρήνες: σχεδόν αμέσως ύπνος */
+#define SPIN_US_DEFAULT 10000.0    /* 10 ms (βλ. αρχή) */
 
 /* Κάθε μεταβλητή που την αλλάζουν πολλά threads είναι σε δική της γραμμή cache: αλλιώς
  * κάθε αλλαγή της «χτυπά» και τις γειτονικές (false sharing, σημείο 4). */
@@ -393,13 +399,13 @@ static void pool_init(void) {
   if (NCPU < 1) NCPU = 1;
   const char *s = getenv("TSNE_THREADS");
   P = s && atoi(s) > 0 ? atoi(s) : (int)NCPU;
-  s = getenv("TSNE_WAIT");
-  PBARRIER = s && !strcmp(s, "pbarrier");
+  const char *wait = getenv("TSNE_WAIT"), *spin = getenv("TSNE_SPIN_US");
+  PBARRIER = wait && !strcmp(wait, "pbarrier");
+  if (!wait && !spin && P > NCPU) PBARRIER = 1;   /* ο κανόνας (βλ. αρχή): p > πυρήνες -> barrier */
   s = getenv("TSNE_PIN");
   PIN = s && atoi(s);
-  double us = P <= NCPU ? SPIN_US_DEFAULT : SPIN_OVER_US;   /* ο κανόνας (βλ. αρχή) */
-  s = getenv("TSNE_SPIN_US");
-  if (s) us = atof(s);
+  double us = SPIN_US_DEFAULT;
+  if (spin) us = atof(spin);
   SPIN_S = us * 1e-6;
   if (PIN) cpu_order_init();
 #ifdef TSNE_PROFILE

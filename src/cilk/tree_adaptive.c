@@ -10,6 +10,7 @@
  */
 #include "bh.h"
 #include "grain.h"
+#include "radix.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,9 +66,12 @@ static void par_bounding_square(const double *Y, int64_t n, double *x0, double *
 }
 
 /* Radix sort με nb μπλοκ. Σε κάθε πέρασμα: (α) cilk_for: κάθε μπλοκ μετρά τα κλειδιά του
- * στο δικό του ιστόγραμμα· (β) σειριακά: για κάθε ψηφίο πρώτα το μπλοκ 0, μετά το 1, ...
- * (ευσταθές, ίδιο αποτέλεσμα με το σειριακό)· (γ) cilk_for: κάθε μπλοκ μετακινεί τα
- * κλειδιά του. Το τέλος κάθε cilk_for είναι το «φράγμα» του OpenMP. */
+ * στο δικό του ιστόγραμμα· (β) οι αρχικές θέσεις, για κάθε ψηφίο πρώτα το μπλοκ 0, μετά το
+ * 1, ... (ευσταθές, ίδιο αποτέλεσμα με το σειριακό), παράλληλα: δύο cilk_for πάνω σε nb
+ * κομμάτια των ψηφίων (radix.h), με ένα σειριακό prefix πάνω στα nb σύνολα ανάμεσα· πριν
+ * ήταν όλο σειριακό (~0,55 ms ανά εκτέλεση στο k49 με 15-16 threads, στα Pthreads)·
+ * (γ) cilk_for: κάθε μπλοκ μετακινεί τα κλειδιά του. Το τέλος κάθε cilk_for είναι το
+ * «φράγμα» του OpenMP. */
 static int radix_sort(atree_t *T, int64_t n, int keybits, int nb) {
   int passes = (keybits + RADIX_BITS - 1) / RADIX_BITS;
   for (int pass = 0; pass < passes; pass++) {
@@ -82,12 +86,16 @@ static int radix_sort(atree_t *T, int64_t n, int keybits, int nb) {
       memset(h, 0, RADIX * sizeof *h);
       for (int64_t i = n * b / nb; i < n * (b + 1) / nb; i++) h[(k[i] >> shift) & (RADIX - 1)]++;
     }
-    int64_t sum = 0;
-    for (int d = 0; d < RADIX; d++)
-      for (int b = 0; b < nb; b++) {
-        int64_t *c = &T->hist[(size_t)b * RADIX + d];
-        int64_t v = *c; *c = sum; sum += v;
-      }
+    int64_t *tot = T->hist + (size_t)nb * RADIX;   /* ανά ψηφίο (radix.h) */
+    int64_t *rs = tot + RADIX;                     /* ανά κομμάτι ψηφίων: πόσα κλειδιά */
+    #pragma cilk grainsize 1
+    cilk_for (int r = 0; r < nb; r++)
+      rs[r] = radix_digit_totals(T->hist, nb, RADIX, RADIX * r / nb, RADIX * (r + 1) / nb, tot);
+    int64_t sum = 0;                               /* rs: από πόσα σε «από πού αρχίζει» */
+    for (int r = 0; r < nb; r++) { int64_t v = rs[r]; rs[r] = sum; sum += v; }
+    #pragma cilk grainsize 1
+    cilk_for (int r = 0; r < nb; r++)
+      radix_digit_offsets(T->hist, nb, RADIX, RADIX * r / nb, RADIX * (r + 1) / nb, rs[r], tot);
     #pragma cilk grainsize 1
     cilk_for (int b = 0; b < nb; b++) {
       int64_t *h = T->hist + (size_t)b * RADIX;
@@ -159,7 +167,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
   }
   if (T->hist_threads < nb) {                  /* εδώ: για πόσα ΜΠΛΟΚ υπάρχει ιστόγραμμα */
     free(T->hist);
-    T->hist = xmalloc((size_t)nb * RADIX * sizeof *T->hist);
+    T->hist = xmalloc((size_t)(nb + 2) * RADIX * sizeof *T->hist);   /* +2: radix.h */
     T->hist_threads = nb;
   }
   B->n = n; B->levels = D; B->root_leaf = (n <= m);

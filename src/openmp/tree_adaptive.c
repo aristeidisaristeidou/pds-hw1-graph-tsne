@@ -11,6 +11,7 @@
  * Κέντρα:    επίπεδο προς επίπεδο από κάτω, όλα τα quads ενός επιπέδου μαζί
  */
 #include "bh.h"
+#include "radix.h"
 #include <omp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,11 +61,13 @@ static void par_bounding_square(const double *Y, int64_t n, double *x0, double *
  * Το thread t έχει τα κλειδιά lo ... hi-1 και το δικό του ιστόγραμμα hist[t].
  * Σε κάθε πέρασμα:
  *   α. κάθε thread μετρά τα δικά του κλειδιά ανά ψηφίο·
- *   β. ένα thread μετατρέπει τα ιστογράμματα σε αρχικές θέσεις. Η σειρά του διπλού
- *      βρόχου είναι το ουσιώδες: για κάθε ψηφίο, πρώτα τα κλειδιά του thread 0,
- *      μετά του 1, κ.ο.κ. Έτσι κάθε thread έχει δικές του θέσεις για κάθε ψηφίο
- *      (κανείς δεν γράφει πάνω σε άλλον), και η ταξινόμηση μένει ευσταθής, άρα ίδια
- *      με τη σειριακή όσα threads κι αν έχουμε·
+ *   β. τα ιστογράμματα γίνονται αρχικές θέσεις. Η σειρά είναι το ουσιώδες: για κάθε
+ *      ψηφίο, πρώτα τα κλειδιά του thread 0, μετά του 1, κ.ο.κ. Έτσι κάθε thread έχει
+ *      δικές του θέσεις για κάθε ψηφίο (κανείς δεν γράφει πάνω σε άλλον), και η
+ *      ταξινόμηση μένει ευσταθής, άρα ίδια με τη σειριακή όσα threads κι αν έχουμε.
+ *      Γίνεται παράλληλα, κάθε thread για ένα κομμάτι των ψηφίων, σε δύο βήματα με
+ *      φράγμα ανάμεσα (radix.h). Πριν το έκανε ένα thread μόνο του (omp single): στα
+ *      Pthreads μετρήθηκε ~0,55 ms ανά εκτέλεση στο k49 με 15-16 threads·
  *   γ. κάθε thread μετακινεί τα κλειδιά του, χωρίς να ρωτά κανέναν.
  * Επιστρέφει ποιος από τους δύο πίνακες έχει το αποτέλεσμα. */
 static int radix_sort(atree_t *T, int64_t n, int keybits) {
@@ -83,15 +86,15 @@ static int radix_sort(atree_t *T, int64_t n, int keybits) {
       memset(h, 0, RADIX * sizeof *h);
       for (int64_t i = lo; i < hi; i++) h[(k[i] >> shift) & (RADIX - 1)]++;
       #pragma omp barrier                     /* όλα τα ιστογράμματα έτοιμα */
-      #pragma omp single
-      {
-        int64_t sum = 0;
-        for (int b = 0; b < RADIX; b++)
-          for (int u = 0; u < p; u++) {
-            int64_t *c = &T->hist[(size_t)u * RADIX + b];
-            int64_t v = *c; *c = sum; sum += v;
-          }
-      }                                       /* (το single τελειώνει με φράγμα) */
+      int64_t *tot = T->hist + (size_t)p * RADIX;   /* ανά ψηφίο (radix.h) */
+      int64_t *rs = tot + RADIX;                    /* ανά thread: κλειδιά στο κομμάτι του */
+      int d0 = RADIX * t / p, d1 = RADIX * (t + 1) / p;
+      rs[t] = radix_digit_totals(T->hist, p, RADIX, d0, d1, tot);
+      #pragma omp barrier                     /* όλα τα σύνολα έτοιμα */
+      int64_t base = 0;
+      for (int u = 0; u < t; u++) base += rs[u];
+      radix_digit_offsets(T->hist, p, RADIX, d0, d1, base, tot);
+      #pragma omp barrier                     /* οι αρχικές θέσεις έτοιμες */
       for (int64_t i = lo; i < hi; i++) {
         int64_t q = h[(k[i] >> shift) & (RADIX - 1)]++;
         k2[q] = k[i];
@@ -149,7 +152,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
    * δηλαδή δεν υπάρχει false sharing. */
   if (T->hist_threads < p) {
     free(T->hist);
-    T->hist = xmalloc((size_t)p * RADIX * sizeof *T->hist);
+    T->hist = xmalloc((size_t)(p + 2) * RADIX * sizeof *T->hist);   /* +2: radix.h */
     T->hist_threads = p;
   }
   B->n = n; B->levels = D; B->root_leaf = (n <= m);
