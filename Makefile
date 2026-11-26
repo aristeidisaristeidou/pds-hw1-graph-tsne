@@ -20,6 +20,11 @@ CILK_HOME ?= /opt/opencilk-3.0.0
 CILKCC    := $(CILK_HOME)/bin/clang
 
 OPT  ?= -O3 -march=native
+# Να ενώνονται πολλαπλασιασμός και πρόσθεση σε μία εντολή (FMA), και όταν είναι γραμμένα
+# ως χωριστές εντολές AVX2. Ο gcc το κάνει ήδη (προεπιλογή του με -std=gnu11)· ο clang
+# (OpenCilk) όχι, και το walk του έβγαινε 12% πιο αργό. Ρητά εδώ, ώστε όλες οι εκδόσεις
+# να κάνουν τις ίδιες πράξεις.
+CONTRACT ?= -ffp-contract=fast
 # Μόνο για τις γραμμές `#pragma omp simd` (ακριβές O(n^2)): διανυσματοποίηση, όχι threads.
 # Χωρίς αυτό ο compiler τις αγνοεί σιωπηλά.
 SIMD ?= -fopenmp-simd
@@ -30,7 +35,7 @@ MATIO_CFLAGS := $(shell pkg-config --cflags matio 2>/dev/null)
 MATIO_LIBS   := $(shell pkg-config --libs matio 2>/dev/null || echo -lmatio)
 
 CPPFLAGS := -Isrc/common -Istarter $(MATIO_CFLAGS)
-CFLAGS   := $(STD) $(OPT) $(SIMD) $(WARN)
+CFLAGS   := $(STD) $(OPT) $(CONTRACT) $(SIMD) $(WARN)
 LDLIBS   := $(MATIO_LIBS) -lm
 
 VERSIONS := seq pthreads openmp cilk
