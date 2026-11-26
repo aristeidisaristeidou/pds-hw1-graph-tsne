@@ -21,6 +21,15 @@
 #define PAR_MIN    256      /* επίπεδο με λιγότερα quads: το κάνει ένα thread, γιατί το
                              * άνοιγμα παράλληλου τμήματος θα κόστιζε πιο πολύ */
 
+/* Οι βρόχοι πάνω στα quads ενός επιπέδου (κατασκευή και κέντρα) μοιράζονται δυναμικά, σε
+ * κομμάτια των QUAD_CHUNK quads. Γιατί όχι static: όταν πιάνουμε όλους τους λογικούς πυρήνες
+ * (16), το λειτουργικό διακόπτει πού και πού ένα thread· με static, τα quads εκείνου τα
+ * περιμένουν όλοι στο τέλος του βρόχου, με dynamic τα παίρνουν οι άλλοι. Μετρημένο (26/11,
+ * 5 γύροι): ίδιο στα 8 threads, καλύτερο σε 4 από 6 περιπτώσεις στα 15-16 (coPapersDBLP στα
+ * 16: 15,6 -> 11,6 ms). Το ίδιο στο radix sort ΔΕΝ βοήθησε σταθερά (μόνο p μπλοκ), οπότε εκεί
+ * μένει «ένα μπλοκ ανά thread». */
+#define QUAD_CHUNK 32
+
 /* Μνήμη ευθυγραμμισμένη στα 64 bytes (βλ. src/seq/tree_fixed.c). */
 static void *xmalloc(size_t bytes) {
   void *p = aligned_alloc(64, (bytes + 63) / 64 * 64);
@@ -190,7 +199,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
       T->split = xmalloc((size_t)T->split_cap * sizeof *T->split);
     }
     /* α. Πόσα παιδιά κάθε quad αποκτούν δικό τους quad. */
-    #pragma omp parallel for schedule(static) if (len >= PAR_MIN)
+    #pragma omp parallel for schedule(dynamic, QUAD_CHUNK) if (len >= PAR_MIN)
     for (int64_t k = lo; k < hi; k++) {
       const bhquad_t *Q = &B->quad[k];
       int s = 0;
@@ -214,7 +223,7 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D) {
       B->quad = q;
     }
     /* γ. Τα νέα quads. */
-    #pragma omp parallel for schedule(static) if (len >= PAR_MIN)
+    #pragma omp parallel for schedule(dynamic, QUAD_CHUNK) if (len >= PAR_MIN)
     for (int64_t k = lo; k < hi; k++) {
       bhquad_t *Q = &B->quad[k];
       int64_t j = hi + T->split[k - lo];
@@ -243,7 +252,7 @@ void atree_centers(atree_t *T) {
   bhtree_t *B = &T->bh;
   for (int l = T->nlev - 1; l >= 0; l--) {
     int64_t lo = T->lev[l], hi = T->lev[l + 1];
-    #pragma omp parallel for schedule(static) if (hi - lo >= PAR_MIN)
+    #pragma omp parallel for schedule(dynamic, QUAD_CHUNK) if (hi - lo >= PAR_MIN)
     for (int64_t k = lo; k < hi; k++) {
       bhquad_t *Q = &B->quad[k];
       for (int c = 0; c < 4; c++) {
