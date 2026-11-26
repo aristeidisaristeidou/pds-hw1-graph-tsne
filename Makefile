@@ -6,6 +6,7 @@
 #   make openmp       build/tsne_openmp     (gcc -fopenmp)
 #   make cilk         build/tsne_cilk       (OpenCilk clang -fopencilk)
 #   make seq_clang    build/tsne_seq_clang  (το σειριακό με clang: βάση για το speedup του Cilk)
+#   make pthreads_prof build/tsne_pthreads_prof (Pthreads με χρόνους ανά thread, -DTSNE_PROFILE)
 #   make calibrate    build/calibrate       (τι μπορεί το μηχάνημα)
 #   make info         compilers και σημαίες
 #   make clean
@@ -65,7 +66,7 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean calibrate seq_clang $(VERSIONS)
+.PHONY: all info clean calibrate seq_clang pthreads_prof $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
@@ -107,6 +108,20 @@ build/seq_clang/%.o: %.c
 	$(CILKCC) $(CPPFLAGS) $(CFLAGS) $(FLAGS_seq) -MMD -MP -c -o $@ $<
 build/seq_clang/src/common/bisect.o: CFLAGS += $(FAST_cilk)
 -include $(OBJ_seq_clang:.o=.d)
+
+# Τα Pthreads με τη μέτρηση ανά thread και φάση (src/pthreads/pool.c, -DTSNE_PROFILE): ίδιος
+# κώδικας, ίδιες σημαίες, συν μερικές χρονομετρήσεις ανά δουλειά. Χωριστό εκτελέσιμο, ώστε οι
+# κανονικές μετρήσεις να μην έχουν ούτε αυτό το μικρό κόστος.
+SRC_pthreads_prof := $(SRC_pthreads)
+OBJ_pthreads_prof := $(patsubst %.c,build/pthreads_prof/%.o,$(SRC_pthreads_prof))
+pthreads_prof: build/tsne_pthreads_prof
+build/tsne_pthreads_prof: $(OBJ_pthreads_prof)
+	$(CC) -pthread -o $@ $^ $(LDLIBS)
+build/pthreads_prof/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -pthread -DTSNE_PROFILE -MMD -MP -c -o $@ $<
+build/pthreads_prof/src/common/bisect.o: CFLAGS += $(FAST_pthreads)
+-include $(OBJ_pthreads_prof:.o=.d)
 
 # Τι μπορεί το μηχάνημα (εύρος ζώνης μνήμης, αριθμητική) ανά αριθμό threads.
 calibrate: build/calibrate
