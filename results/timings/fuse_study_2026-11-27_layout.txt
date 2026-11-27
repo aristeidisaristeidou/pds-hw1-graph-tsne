@@ -1,0 +1,232 @@
+== 1. ratio to two passes (sym + attraction), median of the rounds; + faster beyond noise, - slower, . noise
+graph                  ver      p   two ms    always     rec24     rec32  best
+synthF_200k_d4_u       openmp   1     5.47     0.98.     0.87.     1.03.  rec24
+synthF_200k_d4_u       openmp   2     3.08     0.87+     0.94.     1.14.  always
+synthF_200k_d4_u       openmp   4     1.97     0.82+     0.91.     1.03.  always
+synthF_200k_d4_u       openmp   8     1.83     0.76+     0.82.     0.94.  always
+synthF_200k_d4_u       openmp  15     1.98     0.70+     0.81+     0.93.  always
+synthF_200k_d4_u       cilk     1     5.43     0.96.     0.89+     1.02.  rec24
+synthF_200k_d4_u       cilk     2     3.19     0.87+     0.87+     1.05-  always
+synthF_200k_d4_u       cilk     4     2.15     0.83+     0.91+     1.07.  always
+synthF_200k_d4_u       cilk     8     1.96     0.88+     1.02.     1.09-  always
+synthF_200k_d4_u       cilk    15     2.30     0.86+     1.02.     1.11-  always
+                       n = 200000, nnz = 799980, nnz in non-uniform rows 0.0%, 24n = 4.8 MB
+synthF_200k_d8_u       openmp   1     8.12     0.89.     0.92.     1.04.  always
+synthF_200k_d8_u       openmp   2     5.11     0.79+     0.85.     1.23-  always
+synthF_200k_d8_u       openmp   4     3.15     0.88+     1.03.     1.22.  always
+synthF_200k_d8_u       openmp   8     2.51     0.85+     0.86.     0.90.  always
+synthF_200k_d8_u       openmp  15     2.79     0.68+     0.73+     0.92.  always
+synthF_200k_d8_u       cilk     1     8.34     0.92+     0.90.     1.12.  rec24
+synthF_200k_d8_u       cilk     2     4.68     0.90+     0.85.     1.26-  rec24
+synthF_200k_d8_u       cilk     4     3.18     0.83+     0.77+     0.87.  rec24
+synthF_200k_d8_u       cilk     8     2.67     0.83+     0.74+     0.87.  rec24
+synthF_200k_d8_u       cilk    15     3.11     0.75+     0.73+     0.85+  rec24
+                       n = 200000, nnz = 1599936, nnz in non-uniform rows 0.0%, 24n = 4.8 MB
+synthF_200k_d16_u      openmp   1    14.17     0.89+     0.92+     1.08-  always
+synthF_200k_d16_u      openmp   2     7.87     0.86+     0.91+     0.95.  always
+synthF_200k_d16_u      openmp   4     5.14     0.80+     0.81+     1.04.  always
+synthF_200k_d16_u      openmp   8     3.96     0.85+     0.93+     0.94.  always
+synthF_200k_d16_u      openmp  15     4.17     0.71+     0.69+     0.79+  rec24
+synthF_200k_d16_u      cilk     1    16.17     0.80+     0.74+     0.85+  rec24
+synthF_200k_d16_u      cilk     2     8.61     0.77+     0.78+     0.88+  always
+synthF_200k_d16_u      cilk     4     5.35     0.73+     0.72+     0.72+  rec24
+synthF_200k_d16_u      cilk     8     4.55     0.64+     0.58+     0.67+  rec24
+synthF_200k_d16_u      cilk    15     4.91     0.72+     0.62+     0.71+  rec24
+                       n = 200000, nnz = 3199840, nnz in non-uniform rows 0.0%, 24n = 4.8 MB
+synthF_200k_d32_u      openmp   1    25.85     0.87+     0.91+     0.94+  always
+synthF_200k_d32_u      openmp   2    14.80     0.84+     0.87+     0.90.  always
+synthF_200k_d32_u      openmp   4     8.88     0.89+     0.81+     0.87+  rec24
+synthF_200k_d32_u      openmp   8     7.62     0.72+     0.74+     0.88.  always
+synthF_200k_d32_u      openmp  15     7.73     0.65+     0.62+     0.67+  rec24
+synthF_200k_d32_u      cilk     1    31.30     0.76+     0.73+     0.83.  rec24
+synthF_200k_d32_u      cilk     2    15.49     0.75+     0.75+     0.90+  always
+synthF_200k_d32_u      cilk     4     9.19     0.75+     0.70+     0.77+  rec24
+synthF_200k_d32_u      cilk     8     6.88     0.72+     0.68+     0.72+  rec24
+synthF_200k_d32_u      cilk    15     8.82     0.60+     0.56+     0.59+  rec24
+                       n = 200000, nnz = 6399456, nnz in non-uniform rows 0.0%, 24n = 4.8 MB
+synthF_200k_d64_u      openmp   1    50.62     0.87+     0.93+     0.94.  always
+synthF_200k_d64_u      openmp   2    28.04     0.82+     0.87+     0.95+  always
+synthF_200k_d64_u      openmp   4    16.55     0.79.     0.86+     0.88.  always
+synthF_200k_d64_u      openmp   8    13.35     0.74+     0.80+     0.82+  always
+synthF_200k_d64_u      openmp  15    14.08     0.66+     0.65+     0.65+  rec32
+synthF_200k_d64_u      cilk     1    55.43     0.76+     0.77+     1.00.  always
+synthF_200k_d64_u      cilk     2    28.42     0.77+     0.78+     0.81+  always
+synthF_200k_d64_u      cilk     4    15.73     0.74+     0.76+     0.78+  always
+synthF_200k_d64_u      cilk     8    12.68     0.72+     0.65+     0.75+  rec24
+synthF_200k_d64_u      cilk    15    14.70     0.61+     0.58+     0.64+  rec24
+                       n = 200000, nnz = 12797922, nnz in non-uniform rows 0.0%, 24n = 4.8 MB
+synthF_200k_d4_w       openmp   1     5.85     0.90+     0.87.     1.06.  rec24
+synthF_200k_d4_w       openmp   2     3.67     0.93.     0.86.     1.06.  rec24
+synthF_200k_d4_w       openmp   4     2.08     0.92+     1.00.     1.07.  always
+synthF_200k_d4_w       openmp   8     1.75     0.84+     0.89.     1.01.  always
+synthF_200k_d4_w       openmp  15     1.87     0.78+     0.87+     1.03.  always
+synthF_200k_d4_w       cilk     1     6.10     0.99.     0.94+     1.15-  rec24
+synthF_200k_d4_w       cilk     2     3.58     0.91+     0.92.     1.07.  always
+synthF_200k_d4_w       cilk     4     2.37     0.90+     0.93.     1.01.  always
+synthF_200k_d4_w       cilk     8     1.96     0.87+     1.00.     1.12-  always
+synthF_200k_d4_w       cilk    15     2.39     0.84+     0.95.     1.04-  always
+                       n = 200000, nnz = 799986, nnz in non-uniform rows 0.8%, 24n = 4.8 MB
+synthF_200k_d6_w       openmp   1    10.65     1.13.     1.06.     1.25-  never
+synthF_200k_d6_w       openmp   2     6.28     1.10.     1.09.     1.29-  never
+synthF_200k_d6_w       openmp   4     5.19     1.11-     1.11.     1.03.  never
+synthF_200k_d6_w       openmp   8     3.12     0.91.     0.96.     1.04.  always
+synthF_200k_d6_w       openmp  15     2.83     0.77+     0.82.     1.00.  always
+synthF_200k_d6_w       cilk     1    10.95     1.11.     1.09.     1.17-  never
+synthF_200k_d6_w       cilk     2     7.07     0.98.     1.03.     1.10-  always
+synthF_200k_d6_w       cilk     4     4.44     1.02.     1.17-     1.36-  never
+synthF_200k_d6_w       cilk     8     3.11     0.93.     1.15-     1.10-  always
+synthF_200k_d6_w       cilk    15     3.16     0.86+     0.95.     1.06.  always
+                       n = 200000, nnz = 1199954, nnz in non-uniform rows 8.4%, 24n = 4.8 MB
+synthF_200k_d7_w       openmp   1    15.51     1.13.     1.19-     1.31-  never
+synthF_200k_d7_w       openmp   2     8.67     1.20-     1.22-     1.40-  never
+synthF_200k_d7_w       openmp   4     6.03     1.48.     1.46.     1.88.  never
+synthF_200k_d7_w       openmp   8     4.24     1.01.     1.08.     1.25-  never
+synthF_200k_d7_w       openmp  15     3.78     0.88.     0.93+     1.06.  always
+synthF_200k_d7_w       cilk     1    16.47     1.11.     1.17.     1.30.  never
+synthF_200k_d7_w       cilk     2     9.77     1.11-     1.26-     1.35-  never
+synthF_200k_d7_w       cilk     4     6.95     1.12.     1.19-     1.40-  never
+synthF_200k_d7_w       cilk     8     4.47     1.09.     1.10-     1.26-  never
+synthF_200k_d7_w       cilk    15     4.40     0.91+     0.93.     1.05.  always
+                       n = 200000, nnz = 1399978, nnz in non-uniform rows 17.0%, 24n = 4.8 MB
+synthF_200k_d8_w       openmp   1    19.55     1.21-     1.21-     1.59-  never
+synthF_200k_d8_w       openmp   2    12.38     1.22-     1.26-     1.53-  never
+synthF_200k_d8_w       openmp   4     9.27     1.19.     1.28-     1.80-  never
+synthF_200k_d8_w       openmp   8     6.41     1.09-     1.09-     1.42-  never
+synthF_200k_d8_w       openmp  15     5.04     1.09.     1.14.     1.46-  never
+synthF_200k_d8_w       cilk     1    22.83     1.22.     1.19.     1.26.  never
+synthF_200k_d8_w       cilk     2    14.22     1.19-     1.18-     1.31-  never
+synthF_200k_d8_w       cilk     4    10.15     1.19-     1.28-     1.36-  never
+synthF_200k_d8_w       cilk     8     6.69     1.16-     1.17-     1.25-  never
+synthF_200k_d8_w       cilk    15     6.02     1.04-     1.07-     1.25-  never
+                       n = 200000, nnz = 1599964, nnz in non-uniform rows 28.3%, 24n = 4.8 MB
+synthF_200k_d16_w      openmp   1    61.26     1.02.     1.08.     1.09-  never
+synthF_200k_d16_w      openmp   2    38.67     1.12.     1.10.     1.17-  never
+synthF_200k_d16_w      openmp   4    33.35     1.11.     1.13.     1.39-  never
+synthF_200k_d16_w      openmp   8    39.34     1.13.     1.11-     1.21-  never
+synthF_200k_d16_w      openmp  15    29.89     1.14-     1.18-     1.30-  never
+synthF_200k_d16_w      cilk     1    76.41     0.99.     1.01.     0.97.  rec32
+synthF_200k_d16_w      cilk     2    45.85     1.08-     1.07.     1.07.  never
+synthF_200k_d16_w      cilk     4    35.60     1.22.     1.20-     1.23.  never
+synthF_200k_d16_w      cilk     8    39.02     1.16.     1.14-     1.23-  never
+synthF_200k_d16_w      cilk    15    31.63     1.15-     1.17-     1.28-  never
+                       n = 200000, nnz = 3199874, nnz in non-uniform rows 95.7%, 24n = 4.8 MB
+synthF_50k_d16_u       openmp   1     3.04     0.97.     0.99.     0.92+  rec32
+synthF_50k_d16_u       openmp   2     1.73     0.87+     0.96+     0.89+  always
+synthF_50k_d16_u       openmp   4     0.99     0.82.     1.00.     0.88.  always
+synthF_50k_d16_u       openmp   8     1.01     0.59+     0.61+     0.60+  always
+synthF_50k_d16_u       openmp  15     0.94     0.64+     0.74+     0.80.  always
+synthF_50k_d16_u       cilk     1     3.10     0.99.     0.89+     0.94.  rec24
+synthF_50k_d16_u       cilk     2     1.68     0.87+     0.89+     0.96+  always
+synthF_50k_d16_u       cilk     4     0.95     0.86.     0.82+     0.84.  rec24
+synthF_50k_d16_u       cilk     8     0.93     0.67+     0.73+     0.65+  rec32
+synthF_50k_d16_u       cilk    15     1.04     0.72+     0.68+     0.72+  rec24
+                       n = 50000, nnz = 799852, nnz in non-uniform rows 0.0%, 24n = 1.2 MB
+synthF_50k_d16_w       openmp   1     7.84     1.01.     0.95.     1.05.  rec24
+synthF_50k_d16_w       openmp   2     4.29     0.97.     1.02.     1.14.  always
+synthF_50k_d16_w       openmp   4     3.12     1.25.     0.94.     1.05.  rec24
+synthF_50k_d16_w       openmp   8     3.23     0.94.     0.96.     1.03.  always
+synthF_50k_d16_w       openmp  15     3.22     0.91.     0.96.     1.00.  always
+synthF_50k_d16_w       cilk     1     8.26     0.99.     0.98.     0.93.  rec32
+synthF_50k_d16_w       cilk     2     4.64     0.98.     0.96.     1.10.  rec24
+synthF_50k_d16_w       cilk     4     3.04     1.05.     1.02.     1.13.  never
+synthF_50k_d16_w       cilk     8     3.30     0.93.     0.98.     0.91.  rec32
+synthF_50k_d16_w       cilk    15     3.51     0.92+     1.02.     0.99.  always
+                       n = 50000, nnz = 799848, nnz in non-uniform rows 95.8%, 24n = 1.2 MB
+synthF_300k_d6_u       openmp   1    11.22     1.12.     1.21.     1.46-  never
+synthF_300k_d6_u       openmp   2     6.59     0.97.     1.13.     1.50-  always
+synthF_300k_d6_u       openmp   4     4.44     0.82.     0.90.     1.28.  always
+synthF_300k_d6_u       openmp   8     3.33     0.89.     0.93.     1.36-  always
+synthF_300k_d6_u       openmp  15     3.64     0.86+     0.91.     1.03.  always
+synthF_300k_d6_u       cilk     1    10.78     1.19.     1.14.     1.49-  never
+synthF_300k_d6_u       cilk     2     6.03     1.12-     1.13-     1.49-  never
+synthF_300k_d6_u       cilk     4     4.10     1.03.     0.96.     1.24.  rec24
+synthF_300k_d6_u       cilk     8     3.83     0.72+     0.98.     1.21.  always
+synthF_300k_d6_u       cilk    15     4.28     0.76+     1.00.     0.96.  always
+                       n = 300000, nnz = 1799972, nnz in non-uniform rows 0.0%, 24n = 7.2 MB
+synthF_400k_d6_u       openmp   1    15.80     1.34-     1.33-     1.86-  never
+synthF_400k_d6_u       openmp   2     8.96     1.50-     1.31-     1.84-  never
+synthF_400k_d6_u       openmp   4     6.10     1.19.     1.26.     1.56-  never
+synthF_400k_d6_u       openmp   8     4.44     1.02.     1.21-     1.69-  never
+synthF_400k_d6_u       openmp  15     4.69     0.83+     1.02.     1.42-  always
+synthF_400k_d6_u       cilk     1    15.45     1.42-     1.38-     1.95-  never
+synthF_400k_d6_u       cilk     2     8.59     1.41-     1.36-     1.83-  never
+synthF_400k_d6_u       cilk     4     5.59     1.09.     1.17-     1.75-  never
+synthF_400k_d6_u       cilk     8     4.84     0.94+     1.10.     1.68-  always
+synthF_400k_d6_u       cilk    15     5.60     0.75+     1.10.     1.17-  always
+                       n = 400000, nnz = 2399974, nnz in non-uniform rows 0.0%, 24n = 9.6 MB
+synthF_500k_d6_u       openmp   1    22.55     1.59-     1.55-     2.06-  never
+synthF_500k_d6_u       openmp   2    13.44     1.27-     1.35-     1.91-  never
+synthF_500k_d6_u       openmp   4     7.86     1.38-     1.56-     2.30-  never
+synthF_500k_d6_u       openmp   8     6.16     1.10.     1.37-     2.03-  never
+synthF_500k_d6_u       openmp  15     6.21     0.92.     1.16.     1.73-  always
+synthF_500k_d6_u       cilk     1    22.54     1.78-     1.53-     2.17-  never
+synthF_500k_d6_u       cilk     2    12.75     1.43-     1.48-     2.07-  never
+synthF_500k_d6_u       cilk     4     8.16     1.35-     1.36-     1.86-  never
+synthF_500k_d6_u       cilk     8     6.09     1.15.     1.37-     2.01-  never
+synthF_500k_d6_u       cilk    15     7.03     0.91+     1.16.     1.61-  always
+                       n = 500000, nnz = 2999984, nnz in non-uniform rows 0.0%, 24n = 12.0 MB
+k49_norm_10NN          openmp   1     5.26     1.00.     1.03.     0.93.  rec32
+k49_norm_10NN          openmp   2     3.06     0.96.     0.92.     0.99.  rec24
+k49_norm_10NN          openmp   4     2.09     1.01.     0.96.     0.99.  rec24
+k49_norm_10NN          openmp   8     2.11     1.03.     0.93.     1.01.  rec24
+k49_norm_10NN          openmp  15     2.45     0.92.     0.91.     0.96.  rec24
+k49_norm_10NN          cilk     1     5.38     0.98.     0.95.     0.96.  rec24
+k49_norm_10NN          cilk     2     3.27     0.95.     1.00.     1.02.  always
+k49_norm_10NN          cilk     4     2.33     0.91+     0.86+     0.99.  rec24
+k49_norm_10NN          cilk     8     2.13     0.94.     0.99.     0.99.  always
+k49_norm_10NN          cilk    15     2.50     0.96.     0.97.     0.97.  always
+                       n = 38547, nnz = 618158, nnz in non-uniform rows 92.8%, 24n = 0.9 MB
+com-Amazon             openmp   1    12.44     1.20-     1.20-     1.47-  never
+com-Amazon             openmp   2     7.20     0.92.     1.09-     1.50-  always
+com-Amazon             openmp   4     4.60     1.03.     0.97.     1.53-  rec24
+com-Amazon             openmp   8     3.99     0.85.     0.92.     1.17-  always
+com-Amazon             openmp  15     3.86     0.77+     0.87+     1.12-  always
+com-Amazon             cilk     1    11.86     1.22-     1.19-     1.58-  never
+com-Amazon             cilk     2     6.38     1.19-     1.23-     1.77-  never
+com-Amazon             cilk     4     4.21     1.00.     1.12-     1.67-  always
+com-Amazon             cilk     8     3.91     0.82+     1.01.     1.36-  always
+com-Amazon             cilk    15     4.39     0.69+     0.95.     1.16-  always
+                       n = 334863, nnz = 1851744, nnz in non-uniform rows 0.0%, 24n = 8.0 MB
+coPapersDBLP           openmp   1   101.88     0.87.     0.90+     0.95+  always
+coPapersDBLP           openmp   2    60.61     0.85.     0.84+     0.89.  rec24
+coPapersDBLP           openmp   4    42.60     0.74+     0.72+     0.82+  rec24
+coPapersDBLP           openmp   8    34.14     0.70+     0.72+     0.80+  always
+coPapersDBLP           openmp  15    40.31     0.57+     0.63+     0.66+  always
+coPapersDBLP           cilk     1   102.58     0.88+     0.87+     0.95+  rec24
+coPapersDBLP           cilk     2    54.76     0.86+     0.86+     0.96+  always
+coPapersDBLP           cilk     4    35.79     0.78+     0.83+     0.91.  always
+coPapersDBLP           cilk     8    34.67     0.60+     0.63+     0.74+  always
+coPapersDBLP           cilk    15    42.35     0.56+     0.60+     0.65+  always
+                       n = 540486, nnz = 30491458, nnz in non-uniform rows 0.0%, 24n = 13.0 MB
+synthR_coPapersDBLP    openmp   1   158.56     1.49-     1.58-     1.89-  never
+synthR_coPapersDBLP    openmp   2    95.35     1.50-     1.26-     1.72-  never
+synthR_coPapersDBLP    openmp   4    56.73     1.41.     1.25.     2.06-  never
+synthR_coPapersDBLP    openmp   8    40.12     1.14-     1.16-     1.66-  never
+synthR_coPapersDBLP    openmp  15    42.31     0.84.     0.87.     1.28-  always
+synthR_coPapersDBLP    cilk     1   166.45     1.45-     1.73-     1.91-  never
+synthR_coPapersDBLP    cilk     2    85.94     1.42-     1.39-     2.43-  never
+synthR_coPapersDBLP    cilk     4    47.97     1.43-     1.55-     1.98-  never
+synthR_coPapersDBLP    cilk     8    36.20     1.17.     1.08.     1.91-  never
+synthR_coPapersDBLP    cilk    15    39.93     0.85+     0.85+     1.36-  always
+                       n = 540486, nnz = 30491458, nnz in non-uniform rows 0.0%, 24n = 13.0 MB
+synth1M_u              openmp   1    69.27     1.45-     1.39-     1.51-  never
+synth1M_u              openmp   2    41.69     1.49-     1.38-     1.47-  never
+synth1M_u              openmp   4    27.89     1.53-     1.45-     1.55-  never
+synth1M_u              openmp   8    21.00     1.67-     1.47-     1.63-  never
+synth1M_u              openmp  15    17.80     1.72-     1.43-     1.84-  never
+synth1M_u              cilk     1    68.66     1.61-     1.52-     1.60-  never
+synth1M_u              cilk     2    36.67     1.83-     1.65-     1.72-  never
+synth1M_u              cilk     4    25.17     1.78-     1.58-     1.70-  never
+synth1M_u              cilk     8    18.73     1.87-     1.64-     1.80-  never
+synth1M_u              cilk    15    18.36     1.70-     1.58-     1.77-  never
+                       n = 1000000, nnz = 5999986, nnz in non-uniform rows 0.0%, 24n = 24.0 MB
+
+== 2. rules on the same data (all graphs, both versions, all p)
+  two passes always                             mean distance from best  15.2%   slower than two passes:   0   missed gain:  87
+  old rule (24n <= .85 L3, p >= 4)              mean distance from best   6.7%   slower than two passes:  11 (worst +43%: synthR_coPapersDBLP cilk p4)   missed gain:  40
+  (1) W <= c(p) L3                              mean distance from best   4.0%   slower than two passes:   2 (worst +14%: synthR_coPapersDBLP openmp p8)   missed gain:  23
+  (3) rec24 everywhere                          mean distance from best  14.3%   slower than two passes:  56 (worst +73%: synthR_coPapersDBLP cilk p1)   missed gain:  84
+  (3) rec32 everywhere                          mean distance from best  34.7%   slower than two passes:  92 (worst +143%: synthR_coPapersDBLP cilk p2)   missed gain: 142
+  (3) rec24 if no non-uniform rows, else (1)    mean distance from best  12.5%   slower than two passes:  36 (worst +73%: synthR_coPapersDBLP cilk p1)   missed gain:  70
+  (3) rec32 if no non-uniform rows, else (1)    mean distance from best  28.8%   slower than two passes:  61 (worst +143%: synthR_coPapersDBLP cilk p2)   missed gain: 110
+  (1)+(3): (1) decides, fuse with rec24         mean distance from best   6.5%   slower than two passes:   7 (worst +37%: synthF_500k_d6_u openmp p8)   missed gain:  45

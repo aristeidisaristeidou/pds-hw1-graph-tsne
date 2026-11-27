@@ -22,3 +22,30 @@ Ratio = (symmetrize + attraction in one pass) / (two passes), OpenMP (gcc) and C
    and gave the p >= 4 condition was made with older code; with today's code it is 1.00.)
 => No rule from n, nnz, p and the share of non-uniform rows predicts all of it: locality, which only
    the graph's numbering shows, decides the large unweighted graphs at few threads.
+
+Second study, 2026-11-27 13:52-14:41 (fuse_study_2026-11-27_layout.{csv,txt}, scripts/compare_layouts.py):
+never / always / rec24 / rec32 (option (3): one array of records {x, y, unif}, 24 or 32 bytes, so
+the fused loop jumps once per neighbour instead of twice; build time included), 20 graphs (the synthF
+ones, the three given, synth1M_u, and synthR_coPapersDBLP = coPapersDBLP with its nodes renumbered at
+random: scripts/make_renumbered.py), p = 1 2 4 8 15, OpenMP and Cilk, 3 rounds. Same bits in every mode.
+
+- Locality confirmed: same graph, only the numbering differs: two passes at p = 1 102 -> 159 ms (+55%);
+  fusion wins on coPapersDBLP at every p (0.56-0.88) and LOSES on the renumbered one at p = 1-8
+  (1.14-1.50), wins at 15 (0.84-0.85).
+- Option (3) refuted: rec24 about equal to the plain fused loop, rec32 worse; on large graphs without
+  locality as bad or worse (500k: rec24 1.35-1.56 at p <= 8). The cost is the bytes that must stay in
+  the cache (24n, or 32n), not the number of jumps (the two lines are fetched in parallel).
+  Rules on these data: rec24 everywhere: mean distance from best 14.3%, slower than two passes in 56
+  cases; rec32 34.7%, 92; rule (1) choosing rec24 instead of the plain fused loop 6.5%, 7.
+
+Rules on all three studies (480 always/never pairs; distance from the best of the two):
+  old rule (24n <= 0.85 L3, p >= 4)            5.6%, slower than two passes 27 times (worst +43%)
+  (1) W <= c(p) L3, c in steps .45/.60/.85      2.7%, 2 times (+14% synthR p8, +12% 300k p2)
+  (1) c linear from .45 (p = 1) to .85 (p = 16) 2.9%, 1 time; but coPapersDBLP 23.5% (no locality info)
+  (1'') W (1 - excess locality) <= c(p) L3, c linear:  1.8%, 1 time (+12%, synthF_300k_d6_u cilk p2;
+        the same point was 0.96-1.06 in the first study); coPapersDBLP 0.0%, renumbered 0.0%,
+        com-Amazon 1.5%, k49 0.3%.
+  Locality: share of the non-zeros with |i - j| <= w, w = L2 / 24 bytes = 21845 nodes (the nodes whose
+  unif and Y fit in the L2), from a sample of 64 blocks of 64 rows (equal to the full value within
+  0.03); "excess" = that share minus the share a random graph has by chance, min(1, (2w + 1) / n):
+  coPapersDBLP 0.67 - 0.08 = 0.59; renumbered 0.00; com-Amazon 0.13 - 0.13 = 0; random graphs 0.
