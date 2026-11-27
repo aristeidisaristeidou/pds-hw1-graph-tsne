@@ -5,6 +5,7 @@
 #   START=5 scripts/sweep_threads.sh      συνέχεια από τον γύρο 5 (π.χ. μετά από διακοπή· γράφει στο
 #                                         ίδιο csv, χωρίς να σβήσει τις γραμμές που υπάρχουν)
 #   ONLY=synth scripts/sweep_threads.sh   μόνο τα συνθετικά (ONLY=real: μόνο τα τρία δοσμένα)
+#   SYNTH="synthR_coPapersDBLP" ONLY=synth DAY=... scripts/sweep_threads.sh   άλλα συνθετικά
 #
 # Εκδόσεις: seq (gcc), seq_clang (η βάση του Cilk), openmp (GOMP_SPINCOUNT=3000000), cilk, pthreads.
 # Δύο τρόποι (συμφωνήθηκε 26/11): base = φάση μετά φάση· opt = -fuse (ο κανόνας fuse_pays του
@@ -25,6 +26,7 @@
 # μέτρηση κόπηκε από ύπνο) και .log. Σύνοψη: scripts/summarize_threads.py.
 set -eu
 START=${START:-1}
+SYNTH=${SYNTH:-"synth1M_w synth1M_u"}   # τα συνθετικά (p = 1, 4, 8, 15, 16, 3 γύροι)· π.χ. και synthR_coPapersDBLP
 ONLY=${ONLY:-all}
 make -s seq seq_clang openmp cilk pthreads
 day=${DAY:-$(date +%Y-%m-%d)}
@@ -87,7 +89,7 @@ for r in $(seq "$START" 8); do
     done
   fi
   if [ "$ONLY" != real ] && [ "$r" -le 3 ]; then
-    for g in synth1M_w synth1M_u; do
+    for g in $SYNTH; do
       [ -f "data/$g.mat" ] && measure "$r" "$g" "$SYNTHP" 1
     done
   fi
