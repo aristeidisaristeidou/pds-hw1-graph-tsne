@@ -1,0 +1,51 @@
+env 01:11:50 load=17% power=best ac=1 vmmemWSL=13 state=awake NOT-OK
+env 01:12:22 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: k49_norm_10NN done (env_ok=1, 01:12:24)
+env 01:12:25 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: com-Amazon done (env_ok=1, 01:12:31)
+env 01:12:33 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: coPapersDBLP done (env_ok=1, 01:13:07)
+env 01:13:08 load=11% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: k49_norm_10NN done (env_ok=1, 01:13:10)
+env 01:13:11 load=12% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: com-Amazon done (env_ok=1, 01:13:17)
+env 01:13:19 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: coPapersDBLP done (env_ok=1, 01:13:53)
+env 01:13:54 load=7% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: k49_norm_10NN done (env_ok=1, 01:13:56)
+env 01:13:58 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: com-Amazon done (env_ok=1, 01:14:04)
+env 01:14:05 load=12% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: coPapersDBLP done (env_ok=1, 01:14:39)
+env 01:14:40 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 4: k49_norm_10NN done (env_ok=1, 01:14:42)
+env 01:14:44 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 4: com-Amazon done (env_ok=1, 01:14:50)
+env 01:14:51 load=14% power=best ac=1 vmmemWSL=13 state=awake OK
+round 4: coPapersDBLP done (env_ok=1, 01:15:25)
+env 01:15:27 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 5: k49_norm_10NN done (env_ok=1, 01:15:28)
+env 01:15:30 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 5: com-Amazon done (env_ok=1, 01:15:36)
+env 01:15:38 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 5: coPapersDBLP done (env_ok=1, 01:16:11)
+env 01:16:13 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 6: k49_norm_10NN done (env_ok=1, 01:16:15)
+env 01:16:16 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 6: com-Amazon done (env_ok=1, 01:16:22)
+env 01:16:24 load=12% power=best ac=1 vmmemWSL=13 state=awake OK
+round 6: coPapersDBLP done (env_ok=1, 01:16:57)
+env 01:16:59 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 7: k49_norm_10NN done (env_ok=1, 01:17:01)
+env 01:17:02 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 7: com-Amazon done (env_ok=1, 01:17:08)
+env 01:17:10 load=13% power=best ac=1 vmmemWSL=13 state=awake OK
+round 7: coPapersDBLP done (env_ok=1, 01:17:43)
+env 01:17:45 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 8: k49_norm_10NN done (env_ok=1, 01:17:47)
+env 01:17:48 load=17% power=best ac=1 vmmemWSL=13 state=awake NOT-OK
+env 01:18:20 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 8: com-Amazon done (env_ok=1, 01:18:26)
+env 01:18:27 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 8: coPapersDBLP done (env_ok=1, 01:19:00)
+env 01:19:02 load=9% power=best ac=1 vmmemWSL=13 state=awake OK

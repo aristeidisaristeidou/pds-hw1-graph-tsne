@@ -34,14 +34,14 @@ from matplotlib.lines import Line2D  # noqa: E402
 LANG = os.environ.get("PLOT_LANG", "en")
 T = {
     "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup",
-           "base": "phase by phase", "opt": "optimized (-fuse; Pthreads also -overlap)",
+           "base": "phase by phase", "opt": "optimized (-fuse; OpenCilk, Pthreads also -overlap)",
            "seq_gcc": "seq (gcc)", "seq_clang": "seq (clang)", "ideal": "linear (= p)",
            "phases": "time per phase (ms), phase by phase",
            "beta": "P: β, p(j|i)", "sym": "P: symmetrize", "attr": "attraction",
            "build": "tree: build", "centers": "tree: centers", "walk": "tree: walk",
            "cores": "8 cores", "lcpu": "16 logical"},
     "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup",
-           "base": "φάση μετά φάση", "opt": "βελτιστοποιημένος (-fuse· Pthreads και -overlap)",
+           "base": "φάση μετά φάση", "opt": "βελτιστοποιημένος (-fuse· OpenCilk, Pthreads και -overlap)",
            "seq_gcc": "σειριακό (gcc)", "seq_clang": "σειριακό (clang)", "ideal": "γραμμικό (= p)",
            "phases": "χρόνος ανά φάση (ms), φάση μετά φάση",
            "beta": "P: β, p(j|i)", "sym": "P: συμμετρικοποίηση", "attr": "έλξη",

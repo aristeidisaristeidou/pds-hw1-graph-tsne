@@ -9,7 +9,7 @@
   - ως προς το seq (gcc) και ως προς το seq_clang: τα ίδια μεγέθη, και αν beta / Fattr είναι ίδια
     bit προς bit ("=").
 Οι διαφορές ανάμεσα στις εκδόσεις: beta και F_attr ίδια bit στον ίδιο compiler (εξαίρεση: Cilk /
-seq_clang στο k49, 1 ulp από τον compiler, CLAUDE.md «Δεν έγιναν» 2)· F_rep και Z αλλάζουν στο
+seq_clang στο F_attr του k49 και του synth1M_w, ≤ 1 ulp από τον compiler, CLAUDE.md «Δεν έγιναν» 2)· F_rep και Z αλλάζουν στο
 τελευταίο ψηφίο, γιατί τα αθροίσματα γίνονται με άλλη σειρά (μερικά αθροίσματα ανά thread).
 Γράφει και ένα csv (ίδιο όνομα, .csv) δίπλα στο κείμενο αν δοθεί --csv <αρχείο>."""
 import os
@@ -30,7 +30,7 @@ graphs = ["k49_norm_10NN", "com-Amazon", "coPapersDBLP", "synth1M_w", "synth1M_u
 
 rows = []
 print("Agreement of the versions (scripts/make_outputs.sh, parallel versions with 15 threads;")
-print("_opt = -fuse, and in Pthreads -fuse -overlap). Errors as in the assignment:")
+print("_opt = -fuse in OpenMP, -fuse -overlap in OpenCilk and Pthreads). Errors as in the assignment:")
 print("beta max|x - y|, Fattr and Frep max|x - y| / max|y|, Z |x - y| / y.")
 print('"=" : bit for bit identical to the base. Synthetic graphs have no reference values.\n')
 for g in graphs:
