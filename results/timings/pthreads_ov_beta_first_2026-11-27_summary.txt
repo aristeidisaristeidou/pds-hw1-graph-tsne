@@ -1,0 +1,51 @@
+Pthreads -fuse -overlap: old (beta inside branch A, commit 080bae0) vs new (beta first, with all threads)
+vs -fuse; total ms, median of 4 rounds; ratio to -fuse (+/- beyond noise); new vs old: rounds new faster
+phases (medians): beta | sym || R = build + walk
+synth1M_w     p2  fuse  1413.56 | old  1525.44 1.08- | new  1289.41 0.91+ | new<old 4/4
+      fuse beta   385.7 | sym   531.7 || R   494.2
+      old  beta   769.3 | sym   708.2 || R   983.5
+      new  beta   383.8 | sym   781.4 || R   892.8
+synth1M_w     p8  fuse   684.67 | old   662.01 0.97. | new   691.58 1.01. | new<old 0/4
+      fuse beta   124.6 | sym   383.4 || R   171.5
+      old  beta   292.4 | sym   368.2 || R   223.0
+      new  beta   126.1 | sym   560.7 || R   234.4
+synth1M_w     p15 fuse   616.80 | old   637.42 1.03. | new   565.53 0.92+ | new<old 4/4
+      fuse beta    86.6 | sym   397.5 || R   125.6
+      old  beta   221.6 | sym   415.2 || R   174.2
+      new  beta    87.7 | sym   475.1 || R   177.1
+coPapersDBLP  p8  fuse   109.18 | old   100.20 0.92+ | new   104.21 0.95. | new<old 1/4
+      fuse beta     8.9 | sym    24.0 || R    74.0
+      old  beta    20.7 | sym    71.3 || R    97.9
+      new  beta     9.4 | sym    73.8 || R    91.8
+coPapersDBLP  p15 fuse    89.09 | old    76.59 0.86. | new    82.42 0.93. | new<old 1/4
+      fuse beta     9.9 | sym    22.9 || R    53.4
+      old  beta    19.1 | sym    48.5 || R    73.4
+      new  beta    10.2 | sym    55.5 || R    69.4
+k49_norm_10NN p8  fuse    10.76 | old    11.06 1.03. | new     9.71 0.90. | new<old 4/4
+      fuse beta     4.5 | sym     2.1 || R     4.0
+      old  beta     8.7 | sym     2.2 || R     5.3
+      new  beta     4.6 | sym     4.0 || R     5.0
+k49_norm_10NN p15 fuse     8.39 | old     8.22 0.98. | new     7.08 0.84+ | new<old 4/4
+      fuse beta     3.1 | sym     2.2 || R     3.0
+      old  beta     5.9 | sym     2.3 || R     3.7
+      new  beta     3.1 | sym     3.0 || R     3.7
+k49_norm_10NN p32 fuse    19.92 | old    13.19 0.66+ | new    16.90 0.85+ | new<old 0/4
+      fuse beta     3.9 | sym     3.7 || R    10.6
+      old  beta     5.5 | sym     2.9 || R    10.8
+      new  beta     3.8 | sym     3.1 || R    10.7
+com-Amazon    p8  fuse    49.39 | old    49.78 1.01. | new    50.84 1.03. | new<old 2/4
+      fuse beta     1.3 | sym     3.0 || R    43.6
+      old  beta     3.4 | sym    11.7 || R    48.2
+      new  beta     1.5 | sym    12.0 || R    48.0
+com-Amazon    p15 fuse    36.81 | old    37.17 1.01. | new    37.05 1.01. | new<old 2/4
+      fuse beta     1.4 | sym     2.8 || R    31.4
+      old  beta     3.5 | sym     8.5 || R    35.5
+      new  beta     1.4 | sym    10.4 || R    33.9
+synth1M_u     p8  fuse   177.72 | old   175.95 0.99. | new   181.08 1.02. | new<old 0/4
+      fuse beta     3.6 | sym    21.8 || R   147.4
+      old  beta    12.2 | sym    78.4 || R   169.8
+      new  beta     3.6 | sym    89.1 || R   171.8
+synthC1h      p8  fuse   100.67 | old    91.55 0.91. | new    99.45 0.99. | new<old 1/4
+      fuse beta    15.4 | sym    18.3 || R    66.1
+      old  beta    52.3 | sym    37.7 || R    86.5
+      new  beta    15.4 | sym    55.5 || R    81.4
