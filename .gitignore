@@ -24,3 +24,6 @@ slides/*.out
 
 # Python
 __pycache__/
+
+# συνθετικά γραφήματα του τεστ αντοχής (ξαναφτιάχνονται: scripts/make_synthetic.py)
+data/synth*

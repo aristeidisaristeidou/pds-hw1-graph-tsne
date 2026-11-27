@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Συνθετικά γραφήματα ~1 εκατ. κόμβων για το τεστ αντοχής (η εκφώνηση: «we may ask you to run a
+couple more graphs of about a million nodes, weighted or not»).
+
+    python3 scripts/make_synthetic.py            (από τη ρίζα του repository· ~1 λεπτό)
+
+Γράφει στο data/ (δεν μπαίνουν στο git: ξαναφτιάχνονται ίδια, σταθερό seed):
+  synth1M_w.mat, synth1M_w-Y0.mat   με βάρη: βαθμοί με «βαριά ουρά» (Chung-Lu, αναμενόμενοι
+                                    βαθμοί ~ Pareto, μέσος ~20, μερικοί κόμβοι με βαθμό χιλιάδων),
+                                    βάρη lognormal· σημεία σε 30 ομάδες Gauss, και 1% των σημείων
+                                    σε 200 θέσεις, πολλά το καθένα (ίδια σημεία: το δέντρο πρέπει
+                                    να σταματά στο βάθος D)
+  synth1M_u.mat, synth1M_u-Y0.mat   χωρίς βάρη: τυχαίο γράφημα με μέσο βαθμό ~6, σημεία
+                                    ομοιόμορφα σε τετράγωνο
+Ίδια μορφή με τα δοσμένα: A συμμετρικός αραιός (MATLAB double sparse), διαγώνιος μηδέν· Y0 2 x n
+(σε διάταξη MATLAB: x0, y0, x1, y1, ...)· u = 10, theta = 0.5. Δεν υπάρχει -ref.mat: ο driver
+τρέχει με -noref, και οι εκδόσεις συγκρίνονται μεταξύ τους (scripts/check_outputs.py)."""
+import numpy as np
+import scipy.io
+import scipy.sparse as sp
+
+rng = np.random.default_rng(20261127)
+N = 1_000_000
+
+
+def symmetric(rows, cols, vals, n):
+    """A + A^T χωρίς διαγώνιο· διπλές ακμές ενώνονται (το βάρος τους προστίθεται)."""
+    keep = rows != cols
+    rows, cols, vals = rows[keep], cols[keep], vals[keep]
+    A = sp.coo_matrix((vals, (rows, cols)), shape=(n, n)).tocsc()
+    A = (A + A.T).tocsc()
+    A.sum_duplicates()
+    A.sort_indices()
+    return A
+
+
+def save(name, A, Y):
+    scipy.io.savemat(f"data/{name}.mat", {"A": A, "label": np.zeros((A.shape[0], 1))},
+                     do_compression=False)
+    scipy.io.savemat(f"data/{name}-Y0.mat", {"Y0": np.ascontiguousarray(Y.T), "u": 10.0, "theta": 0.5},
+                     do_compression=False)
+    deg = np.diff(A.indptr)
+    print(f"{name}: n = {A.shape[0]}, nnz = {A.nnz}, βαθμός μέσος {deg.mean():.1f}, "
+          f"μέγιστος {deg.max()}, ελάχιστος {deg.min()}")
+
+
+# ---- 1. Με βάρη, βαριά ουρά ----
+w = (rng.pareto(2.1, N) + 1.0)            # αναμενόμενοι βαθμοί ~ Pareto (εκθέτης 3.1)
+w *= 10.0 / w.mean()                       # μέσος ~20 μετά τη συμμετρικοποίηση (κάθε ακμή x2)
+m = int(w.sum())
+prob = w / w.sum()
+rows = rng.choice(N, size=m, p=prob)
+cols = rng.choice(N, size=m, p=prob)
+vals = rng.lognormal(0.0, 1.0, size=m)
+A = symmetric(rows, cols, vals, N)
+centers = rng.uniform(-50, 50, size=(30, 2))
+Y = centers[rng.integers(0, 30, N)] + rng.normal(0, 3.0, size=(N, 2))
+dup = rng.choice(N, size=N // 100, replace=False)                 # 1% σε 200 κοινές θέσεις
+Y[dup] = rng.uniform(-50, 50, size=(200, 2))[rng.integers(0, 200, dup.size)]
+save("synth1M_w", A, Y)
+
+# ---- 2. Χωρίς βάρη, μικρός ομοιόμορφος βαθμός ----
+m = 3 * N
+rows = rng.integers(0, N, m)
+cols = rng.integers(0, N, m)
+A = symmetric(rows, cols, np.ones(m), N)
+A.data[:] = 1.0                            # διπλές ακμές: πάλι βάρος 1 (χωρίς βάρη)
+Y = rng.uniform(-60, 60, size=(N, 2))
+save("synth1M_u", A, Y)

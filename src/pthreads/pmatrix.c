@@ -122,7 +122,11 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
   double rows = 0, degrees = 0;
   for (int t = 0; t < p; t++) { rows += team_slot(T, t)[0]; degrees += team_slot(T, t)[1]; }
 
-  int cursors = rows > 0 && degrees >= CURSOR_MIN_USES * (double)p * rows;
+  /* Ο κανόνας με όσα threads μπορεί να έχει τώρα ο βρόχος: στην επικάλυψη, αν ο άλλος κλάδος
+   * τελείωσε, βοηθούν και τα threads του, αλλά μόνο σε par_for (δυαδική αναζήτηση), όχι στους
+   * μετρητές, που θέλουν ακριβώς ένα μπλοκ ανά μέλος. Χωρίς επικάλυψη: team_reach = p. */
+  int reach = team_reach(T);
+  int cursors = rows > 0 && degrees >= CURSOR_MIN_USES * (double)reach * rows;
   const char *how = getenv("TSNE_SYM");
   if (how && !strcmp(how, "cursors")) cursors = 1;
   if (how && !strcmp(how, "search"))  cursors = 0;

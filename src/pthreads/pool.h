@@ -38,6 +38,11 @@ typedef void (*chunk_fn)(int64_t lo, int64_t hi, int t, void *ctx);
 team_t *team_current(void);     /* η ομάδα του thread που καλεί */
 int team_size(const team_t *T);
 
+/* Πόσα threads μπορεί να έχει τώρα μια par_for της ομάδας: τα μέλη, και στην επικάλυψη και τους
+ * βοηθούς της άλλης ομάδας αν εκείνη τελείωσε. Για αποφάσεις που εξαρτώνται από το p (κανόνας της
+ * συμμετρικοποίησης)· τα μπλοκ ανά thread θέλουν πάντα το team_size. */
+int team_reach(team_t *T);
+
 /* Ο αρχηγός δίνει τη δουλειά· επιστρέφει όταν την τελειώσουν όλα τα μέλη. */
 void team_run(team_t *T, job_fn fn, void *ctx);
 

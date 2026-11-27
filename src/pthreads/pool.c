@@ -44,6 +44,7 @@ struct team {
   double *slot;                    /* P x 8 doubles: μία θέση για ΚΑΘΕ thread της δεξαμενής
                                     * (βλ. team_slot: και οι βοηθοί από άλλη ομάδα έχουν θέση) */
   int helpable;                    /* ομάδα της επικάλυψης: δέχεται βοηθούς στις par_for */
+  team_t *other;                   /* επικάλυψη: η άλλη ομάδα (αλλιώς NULL) */
   unsigned gen_base;               /* το job_gen στην αρχή μιας επικάλυψης (team_split_run) */
   pthread_mutex_t mtx;             /* για τον ύπνο: όποιος κοιμάται, κοιμάται εδώ */
   pthread_cond_t cv;
@@ -347,6 +348,12 @@ double *team_slot_at(team_t *T, int g) { return T->slot + (size_t)g * 8; }
 int team_nslots(const team_t *T) { (void)T; return P; }
 int team_size(const team_t *T) { return T->size; }
 
+/* Πόσα threads μπορεί να έχει μια par_for αυτής της ομάδας ΤΩΡΑ: τα μέλη της, και στην επικάλυψη
+ * και όλα της άλλης ομάδας, αν εκείνη τελείωσε τον κλάδο της (τότε βοηθούν). */
+int team_reach(team_t *T) {
+  return T->size + (T->other && atomic_load(&T->other->branch_done) ? T->other->size : 0);
+}
+
 /* ---- Δημιουργία ------------------------------------------------------------------------- */
 
 static team_t *team_new(int size, int base) {
@@ -414,10 +421,10 @@ static void help(team_t *O, int g) {
 #endif
     }
     atomic_fetch_sub(&O->helpers, 1);
-    if (!taken) {
-      if (PBARRIER) sched_yield();        /* p > πυρήνες: να μην κλέβουμε τον πυρήνα */
-      else _mm_pause();
-    }
+    /* Καμία par_for ανοιχτή: αφήνουμε την CPU σε όποιον τη θέλει (sched_yield επιστρέφει
+     * αμέσως αν δεν τη θέλει κανείς). Έτσι μια άλλη διεργασία παίρνει τη δική μας CPU, αντί να
+     * διακόψει ένα thread που δουλεύει (το φαινόμενο των 16 threads). */
+    if (!taken) sched_yield();
   }
 }
 
@@ -464,6 +471,8 @@ void team_split_run(int k, void (*fnA)(void *), void (*fnB)(void *), void *ctx) 
     SPLIT[0] = team_new(k, 0);
     SPLIT[1] = team_new(P - k, k);
     SPLIT[0]->helpable = SPLIT[1]->helpable = 1;
+    SPLIT[0]->other = SPLIT[1];
+    SPLIT[1]->other = SPLIT[0];
     SPLIT_K = k;
   }
   for (int s = 0; s < 2; s++) {

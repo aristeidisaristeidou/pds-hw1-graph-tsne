@@ -2,7 +2,7 @@
  *
  *   ./build/tsne_<version> data/<graph> [-t reps] [-tree fixed|adaptive]
  *        [-L levels] [-m points] [-D depth] [-theta angle] [-direct] [-fuse] [-overlap]
- *        [-o directory]
+ *        [-noref] [-o directory]
  *
  * Διαβάζει το γράφημα, το δοσμένο Y0 και τις τιμές αναφοράς (ref), υπολογίζει το
  * gradient και συγκρίνει με το ref.
@@ -34,6 +34,9 @@
  *
  * Σε κάθε εκτέλεση μετριέται και ο συνολικός χρόνος ως ρολόι (total, wall): χωρίς -overlap
  * είναι περίπου το άθροισμα των φάσεων· με -overlap είναι ο μόνος που μετρά.
+ *   -noref         : χωρίς τιμές αναφοράς (<graph>-ref.mat): για γραφήματα που δεν τις έχουν,
+ *                    π.χ. τα συνθετικά του τεστ αντοχής (scripts/make_synthetic.py)· οι εκδόσεις
+ *                    τότε συγκρίνονται μεταξύ τους με -o και scripts/check_outputs.py
  *   -o directory   : αποθήκευση των beta, Fattr, Frep (.bin) και Z (.txt)
  */
 #include "tsne.h"
@@ -123,7 +126,7 @@ static double median(double *x, int k) {
 
 int main(int argc, char **argv) {
   const char *base = NULL, *tree = "adaptive", *outdir = NULL;
-  int reps = 0, bad = 0, direct = 0, fuse = 0, overlap = 0;
+  int reps = 0, bad = 0, direct = 0, fuse = 0, overlap = 0, noref = 0;
   int L = -1, m = -1, D = 16;
   double theta = -1.0;
   for (int a = 1; a < argc; a++) {
@@ -138,6 +141,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[a], "-direct"))             direct = 1;
     else if (!strcmp(argv[a], "-fuse"))               fuse = 1;
     else if (!strcmp(argv[a], "-overlap"))            overlap = 1;
+    else if (!strcmp(argv[a], "-noref"))              noref = 1;
     else if (argv[a][0] != '-' && !base)              base = argv[a];
     else bad = 1;
   }
@@ -162,14 +166,14 @@ int main(int argc, char **argv) {
   if (bad || !base || reps < 0 || L == 0 || L > 12 || D < 1 || D > 31) {
     fprintf(stderr, "usage: %s data/<graph> [-t reps] [-tree fixed|adaptive] "
                     "[-L levels (1..12)] [-m points] [-D depth (1..31)] [-theta angle] "
-                    "[-direct] [-fuse] [-overlap] [-o directory]\n", argv[0]);
+                    "[-direct] [-fuse] [-overlap] [-noref] [-o directory]\n", argv[0]);
     return 1;
   }
 
   /* ---- Διάβασμα (δεν χρονομετρείται) ---- */
-  graph_t W; state_t S; ref_t R;
-  if (read_graph(base, &W) || read_state(base, &S) || read_ref(base, &R)) return 1;
-  if (S.n != W.n || R.n != W.n) { fprintf(stderr, "sizes do not match\n"); return 1; }
+  graph_t W; state_t S; ref_t R = {0};
+  if (read_graph(base, &W) || read_state(base, &S) || (!noref && read_ref(base, &R))) return 1;
+  if (S.n != W.n || (!noref && R.n != W.n)) { fprintf(stderr, "sizes do not match\n"); return 1; }
   if (W.n > INT32_MAX) { fprintf(stderr, "too many nodes for 32-bit indices\n"); return 1; }
 
   /* Η δική μας μορφή του γραφήματος: οι ίδιοι πίνακες, με δείκτες 32-bit (γι' αυτό
@@ -208,22 +212,29 @@ int main(int argc, char **argv) {
     for (int ph = 0; ph < NPHASE; ph++) samples[ph * reps + k] = t[ph];
   }
 
-  /* ---- Έλεγχοι ως προς το ref (με τα αποτελέσματα της τελευταίας εκτέλεσης) ---- */
+  /* ---- Έλεγχοι ως προς το ref (με τα αποτελέσματα της τελευταίας εκτέλεσης) ----
+   * Με -noref μένουν μόνο οι έλεγχοι που δεν θέλουν ref (άθροισμα και συμμετρία του P). */
   int64_t uniform = 0, uniform_ref = 0;
   for (int64_t i = 0; i < G.n; i++) {
     if (r.beta[i] == 0.0) uniform++;
-    if (R.beta[i] == 0.0) uniform_ref++;
+    if (!noref && R.beta[i] == 0.0) uniform_ref++;
   }
   double sum, asym;
   check_P(&G, r.P, &sum, &asym);
   printf("phase 1 (P)\n");
-  printf("  uniform rows (beta = 0) : %lld (reference: %lld)\n",
-         (long long)uniform, (long long)uniform_ref);
-  printf("  max |beta - beta_ref|   : %.3e\n", max_abs_diff(r.beta, R.beta, G.n));
+  if (noref) {
+    printf("  uniform rows (beta = 0) : %lld (no reference: -noref)\n", (long long)uniform);
+  } else {
+    printf("  uniform rows (beta = 0) : %lld (reference: %lld)\n",
+           (long long)uniform, (long long)uniform_ref);
+    printf("  max |beta - beta_ref|   : %.3e\n", max_abs_diff(r.beta, R.beta, G.n));
+  }
   printf("  sum(P) - 1              : %.3e\n", sum - 1.0);
   printf("  max |p_ij - p_ji|       : %.3e\n", asym);
-  printf("phase 2 (attraction)\n");
-  printf("  max |F - F_ref| / max |F_ref| : %.3e\n", rel_max_err(r.Fattr, R.Fattr, 2 * G.n));
+  if (!noref) {
+    printf("phase 2 (attraction)\n");
+    printf("  max |F - F_ref| / max |F_ref| : %.3e\n", rel_max_err(r.Fattr, R.Fattr, 2 * G.n));
+  }
 
   int64_t nquad = adaptive ? r.at.bh.nquad : r.ft.bh.nquad;
   if (adaptive)
@@ -232,10 +243,14 @@ int main(int argc, char **argv) {
   else
     printf("phases 3-5 (repulsion): fixed tree, L = %d (grid %d x %d), m = %d, %lld quads\n",
            L, 1 << L, 1 << L, m, (long long)nquad);
-  double err_F = rel_max_err(r.Frep, R.Frep, 2 * G.n);
-  double err_Z = fabs(r.Z - R.Z) / R.Z;
-  printf("  max |F - F_ref| / max |F_ref| : %.3e\n", err_F);
-  printf("  |Z - Z_ref| / Z_ref           : %.3e\n", err_Z);
+  double err_F = NAN, err_Z = NAN;
+  if (!noref) {
+    err_F = rel_max_err(r.Frep, R.Frep, 2 * G.n);
+    err_Z = fabs(r.Z - R.Z) / R.Z;
+    printf("  max |F - F_ref| / max |F_ref| : %.3e\n", err_F);
+    printf("  |Z - Z_ref| / Z_ref           : %.3e\n", err_Z);
+  }
+  printf("  Z                             : %.10e\n", r.Z);
 
   double gmax = 0.0;
   for (int64_t k = 0; k < 2 * G.n; k++) if (fabs(r.grad[k]) > gmax) gmax = fabs(r.grad[k]);
@@ -254,8 +269,9 @@ int main(int argc, char **argv) {
       if (td < t_direct) t_direct = td;
     }
     printf("exact repulsion, O(n^2)\n");
-    printf("  exact against the reference   : F %.3e, Z %.3e\n",
-           rel_max_err(Fdir, R.Frep, 2 * G.n), fabs(Zdir - R.Z) / R.Z);
+    if (!noref)
+      printf("  exact against the reference   : F %.3e, Z %.3e\n",
+             rel_max_err(Fdir, R.Frep, 2 * G.n), fabs(Zdir - R.Z) / R.Z);
     printf("  Barnes-Hut against the exact  : F %.3e, Z %.3e\n",
            rel_max_err(r.Frep, Fdir, 2 * G.n), fabs(r.Z - Zdir) / Zdir);
     free(Fdir);

@@ -6,7 +6,9 @@
 Για κάθε γράφημα, p και παραλλαγή, πάνω στις διεργασίες (γύρους): ο διάμεσος του συνόλου, το εύρος
 (min-max), πόσες διεργασίες ήταν «κακές» (σύνολο > 1,25 x το 25ο εκατοστημόριο όλων των διεργασιών
 του ίδιου γραφήματος και p), και ο διάμεσος της κατασκευής + κέντρων (οι φάσεις με τα περισσότερα
-barriers). Στο τέλος κάθε (γράφημα, p): ποιες παραλλαγές είναι μέσα σε 5% από τον καλύτερο διάμεσο."""
+barriers). Στο τέλος κάθε (γράφημα, p): ποιες παραλλαγές είναι μέσα σε 5% από τον καλύτερο διάμεσο.
+Αν υπάρχει στήλη total (ο συνολικός χρόνος, wall), αυτή είναι το σύνολο: με -overlap οι φάσεις
+επικαλύπτονται και το άθροισμά τους δεν λέει τίποτα."""
 import csv
 import statistics as st
 import sys
@@ -19,19 +21,21 @@ order = []
 for r in rows:
     if r["variant"] not in order:
         order.append(r["variant"])
-    R[(r["graph"], int(r["p"]), r["variant"])].append([float(r[k]) for k in PH])
+    x = [float(r[k]) for k in PH]
+    x.append(float(r["total"]) if r.get("total") else sum(x))
+    R[(r["graph"], int(r["p"]), r["variant"])].append(x)
 for g in ("k49_norm_10NN", "com-Amazon", "coPapersDBLP"):
     for p in sorted({int(r["p"]) for r in rows}):
         keys = [v for v in order if (g, p, v) in R]
         if not keys:
             continue
-        alltot = sorted(sum(x) for v in keys for x in R[(g, p, v)])
+        alltot = sorted(x[7] for v in keys for x in R[(g, p, v)])
         ref = alltot[len(alltot) // 4]
         print(f"== {g} p={p} (ms)")
         med = {}
         for v in keys:
             L = R[(g, p, v)]
-            tot = [sum(x) for x in L]
+            tot = [x[7] for x in L]
             med[v] = st.median(tot)
             bad = sum(t > 1.25 * ref for t in tot)
             bc = st.median(x[3] + x[4] for x in L)
