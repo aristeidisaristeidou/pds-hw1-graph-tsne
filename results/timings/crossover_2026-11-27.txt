@@ -1,0 +1,17 @@
+Below what n is the exact O(n^2) repulsion faster than Barnes-Hut? 2026-11-27 09:52-09:56.
+scripts/sweep_crossover.sh 3 (scripts/crossover.c): first n points of the Y0 of k49_norm_10NN,
+BH = build + centers + walk (m = 16, D = 16, theta = 0.5), exact = compute_repulsion_direct of each
+version; each value the median of repeated runs for >= 0.2 s; 3 rounds, versions rotated;
+scripts/envcheck.sh before every round (crossover_2026-11-27.log: load 7-11%, awake).
+Raw data: crossover_2026-11-27.csv. Below: median over the 3 rounds of exact / BH, and the n where
+it crosses 1 (linear interpolation in log n).
+(A first run at 03:25 was cut by a Windows sleep at 03:28, see NOTES.md; rounds 1-2 of it gave
+the same crossovers within ~10%; it was discarded and re-run.)
+
+('cilk', 1) crossover n ≈ [1545]  full n: BH 23.14 ms, exact 305.9 ms, ratio 13.1  max round spread x1.18 500:0.55 1000:0.77 1250:0.87 1500:0.98 1750:1.09 2000:1.21 4000:1.97
+('cilk', 15) crossover n ≈ [1670]  full n: BH 3.23 ms, exact 61.8 ms, ratio 19.1  max round spread x1.39 500:0.40 1000:0.68 1250:0.77 1500:0.90 1750:1.04 2000:1.18 4000:2.07
+('openmp', 1) crossover n ≈ [1597]  full n: BH 21.80 ms, exact 285.3 ms, ratio 13.1  max round spread x1.07 500:0.52 1000:0.75 1250:0.86 1500:0.96 1750:1.05 2000:1.18 4000:1.94
+('openmp', 15) crossover n ≈ [1347]  full n: BH 3.09 ms, exact 90.7 ms, ratio 28.7  max round spread x1.64 500:0.55 1000:0.85 1250:0.97 1500:1.04 1750:1.10 2000:1.11 4000:1.95
+('pthreads', 1) crossover n ≈ [1532]  full n: BH 21.26 ms, exact 282.0 ms, ratio 13.3  max round spread x1.07 500:0.56 1000:0.78 1250:0.89 1500:0.99 1750:1.09 2000:1.20 4000:1.98
+('pthreads', 15) crossover n ≈ [905]  full n: BH 2.99 ms, exact 70.3 ms, ratio 22.6  max round spread x1.19 500:0.74 1000:1.06 1250:1.13 1500:1.18 1750:1.17 2000:1.25 4000:2.11
+('seq', 1) crossover n ≈ [1504]  full n: BH 21.54 ms, exact 285.5 ms, ratio 13.4  max round spread x1.12 500:0.57 1000:0.79 1250:0.89 1500:1.00 1750:1.10 2000:1.21 4000:1.99

@@ -12,6 +12,10 @@
 #   ac     /sys/class/power_supply/AC1/online = 1 (στην πρίζα).
 #   vmmem  προτεραιότητα της vmmemWSL (η εικονική μηχανή του WSL): 13 = High. Χάνεται όταν
 #          ξαναξεκινήσει το WSL· τότε ο χρήστης τη βάζει ξανά (PowerShell ως διαχειριστής).
+#   state  awake ή standby: το τελευταίο από τα events 506 (μπαίνει σε Modern Standby) / 507
+#          (βγαίνει) του System log. 27/11: ο χρήστης κατέβασε την οθόνη (03:20, Modern Standby,
+#          οι μετρήσεις συνέχισαν), και στις 03:28 το AsusOptimization.exe (λογισμικό της ASUS)
+#          ζήτησε αναστολή (SetSuspendState): ύπνος ως τις 09:49, η μέτρηση της στιγμής χάλασε.
 # Η γραμμή που τυπώνεται μπαίνει στο log των μετρήσεων.
 set -u
 MAXLOAD=${MAXLOAD:-15}
@@ -22,20 +26,23 @@ verbose=0; [ -n "${1:-}" ] && verbose=1
 ps_cmd='$l = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
 $s = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes").ActiveOverlayAcPowerScheme
 $v = (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "vmmemWSL" } | Select-Object -First 1).Priority
-Write-Output "$l $s $v"
+$e = (Get-WinEvent -FilterHashtable @{LogName="System"; Id=506,507} -MaxEvents 1 -ErrorAction SilentlyContinue).Id
+if ($e -eq 506) { $m = "standby" } else { $m = "awake" }
+Write-Output "$l $s $v $m"
 if ($verbose -eq 1) {
   Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -ne "_Total" -and $_.Name -ne "Idle" } |
     Sort-Object PercentProcessorTime -Descending | Select-Object -First 6 Name,PercentProcessorTime | Format-Table -HideTableHeaders
 }'
 ps_out=$(powershell.exe -NoProfile -Command "\$verbose = $verbose; $ps_cmd" 2>/dev/null | tr -d '\r')
-read -r load scheme vprio <<< "$(echo "$ps_out" | head -1)"
+read -r load scheme vprio mstate <<< "$(echo "$ps_out" | head -1)"
 ac=$(cat /sys/class/power_supply/AC1/online 2>/dev/null || echo "?")
 ok=1
 [ -n "${load:-}" ] && [ "$load" -lt "$MAXLOAD" ] 2>/dev/null || ok=0
 [ "${scheme:-}" = "$BEST" ] || ok=0
 [ "$ac" = 1 ] || ok=0
 [ "${vprio:-}" = 13 ] || ok=0
+[ "${mstate:-}" = awake ] || ok=0
 pm=$([ "${scheme:-}" = "$BEST" ] && echo best || echo "OTHER(${scheme:-?})")
-echo "env $(date +%H:%M:%S) load=${load:-?}% power=$pm ac=$ac vmmemWSL=${vprio:-?} $([ $ok = 1 ] && echo OK || echo NOT-OK)"
+echo "env $(date +%H:%M:%S) load=${load:-?}% power=$pm ac=$ac vmmemWSL=${vprio:-?} state=${mstate:-?} $([ $ok = 1 ] && echo OK || echo NOT-OK)"
 [ -n "${1:-}" ] && echo "$ps_out" | tail -n +2 | sed '/^\s*$/d'
 [ $ok = 1 ]
