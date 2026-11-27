@@ -52,8 +52,9 @@ for ax, v in zip(axes, ["openmp", "cilk", "pthreads"]):
         ax.plot(ps, [b[p][ph] for p in ps], "--", color=c, lw=1.2)
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
-    ax.set_xticks(ps)
-    ax.set_xticklabels([str(p) for p in ps])
+    ticks = [p for p in ps if p != 15]       # 15 και 16 θα έπεφταν το ένα πάνω στο άλλο
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([str(p) for p in ticks])
     ax.minorticks_off()
     ax.grid(color="#e5e5e5", lw=0.5)
     ax.set_title(f"coPapersDBLP, {NAME[v]}", pad=4)
