@@ -9,7 +9,8 @@
 #
 # Εκδόσεις: seq (gcc), seq_clang (η βάση του Cilk), openmp (GOMP_SPINCOUNT=3000000), cilk, pthreads.
 # Δύο τρόποι (συμφωνήθηκε 26/11): base = φάση μετά φάση· opt = -fuse (ο κανόνας fuse_pays του
-# kernels.h), και στα Pthreads -fuse -overlap. Και τα σειριακά τρέχουν και με τους δύο (η βάση του
+# kernels.h), και στα Pthreads και στο Cilk -fuse -overlap (στο Cilk από 27/11 βράδυ, επικάλυψη μόνο
+# όταν p > φυσικοί πυρήνες: src/cilk/overlap.c). Και τα σειριακά τρέχουν και με τους δύο (η βάση του
 # speedup του opt είναι το σειριακό με -fuse).
 # p = 1 2 3 4 6 8 10 12 14 15 16 24 32 για τις παράλληλες, 1 για τις σειριακές.
 # Γραφήματα και γύροι: τα τρία δοσμένα 8 γύροι στα p = 14, 15, 16 (ο θόρυβος είναι εκεί) και 4 στα
@@ -28,6 +29,8 @@ set -eu
 START=${START:-1}
 SYNTH=${SYNTH:-"synth1M_w synth1M_u"}   # τα συνθετικά (p = 1, 4, 8, 15, 16, 3 γύροι)· π.χ. και synthR_coPapersDBLP
 ONLY=${ONLY:-all}
+VERSIONS=${VERSIONS:-openmp cilk pthreads}   # π.χ. VERSIONS=cilk SEQS=seq_clang: μόνο το Cilk και η βάση του
+SEQS=${SEQS:-seq seq_clang}
 make -s seq seq_clang openmp cilk pthreads
 day=${DAY:-$(date +%Y-%m-%d)}
 out=results/timings/threads_$day.csv
@@ -47,8 +50,8 @@ plan() {
   local ps=$1 seqs=$2
   local list=()
   for mode in base opt; do
-    if [ "$seqs" = 1 ]; then list+=("seq $mode 1" "seq_clang $mode 1"); fi
-    for v in openmp cilk pthreads; do
+    if [ "$seqs" = 1 ]; then for s in $SEQS; do list+=("$s $mode 1"); done; fi
+    for v in $VERSIONS; do
       for p in $ps; do list+=("$v $mode $p"); done
     done
   done
@@ -73,7 +76,10 @@ measure() {   # round graph (στο stdout του: τίποτα· γράφει �
   for k in $(seq 0 $((nv - 1))); do
     read -r v mode p <<< "${runs[$(( (k + off) % nv ))]}"
     local flags=""
-    if [ "$mode" = opt ]; then flags="-fuse"; [ "$v" = pthreads ] && flags="-fuse -overlap"; fi
+    if [ "$mode" = opt ]; then
+      flags="-fuse"
+      { [ "$v" = pthreads ] || [ "$v" = cilk ]; } && flags="-fuse -overlap"
+    fi
     local csv
     csv=$(GOMP_SPINCOUNT=3000000 OMP_NUM_THREADS=$p CILK_NWORKERS=$p TSNE_THREADS=$p \
           "./build/tsne_$v" "data/$g" -noref -t 5 $flags | grep '^csv,' || true)

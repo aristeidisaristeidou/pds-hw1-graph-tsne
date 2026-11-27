@@ -12,13 +12,26 @@
  * Pthreads), και όλοι όταν τελειώσει ο R (σημαία OV_R_DONE). Ποιος worker πάει πού το αποφασίζει
  * πάντα το work stealing του Cilk.
  *
- * kA: ο κανόνας των Pthreads, round(p/4) (TSNE_OVERLAP_A=<αριθμός> για μετρήσεις). Με 1 worker
- * δεν υπάρχει τι να επικαλυφθεί: οι κλάδοι τρέχουν ο ένας μετά τον άλλο.
+ * kA: ο κανόνας των Pthreads, round(p/4) (TSNE_OVERLAP_A=<αριθμός> για μετρήσεις)· μετρήθηκε και
+ * στο Cilk (k49, com-Amazon, coPapersDBLP, synthC1h, p = 4/8/15/16): 0-8% από το καλύτερο kA, παντού
+ * μέσα στον θόρυβο (results/timings/ablation_2026-11-27_cilk_ka_rule.txt).
+ *
+ * Πότε: μόνο όταν p > φυσικοί πυρήνες (απόφαση του χρήστη, 27/11). Ως τότε κάθε worker έχει δικό
+ * του πυρήνα και οι φάσεις του A ακόμα κλιμακώνουν, οπότε η επικάλυψη δεν έχει κενά να γεμίσει και
+ * προσθέτει μόνο ανταγωνισμό: στο k49 (ο A είναι υπολογισμός, η διχοτόμηση του β) +9% στα 6 και 8
+ * threads, στο com-Amazon +3% στα 8, έναντι -fuse χωρίς επικάλυψη· από τα 10 ίση ή ταχύτερη παντού
+ * (coPapersDBLP -10 έως -19%), results/timings/ablation_2026-11-27_cilk_overlap_compare.txt. Το
+ * κόστος της επιλογής: ως τους 8 χάνεται κάποιο κέρδος σε γραφήματα με βαρύ A μνήμης (synthC1h στα
+ * 8: -8%). Κάτω από το όριο, ή με 1 worker, οι κλάδοι τρέχουν ο ένας μετά τον άλλο (όπως χωρίς
+ * -overlap). TSNE_OVERLAP=always: επικάλυψη σε κάθε p (για μετρήσεις).
  *
  * Οι χρόνοι ανά φάση είναι του κάθε κλάδου· οι κλάδοι επικαλύπτονται, οπότε το άθροισμά τους
  * δεν είναι ο συνολικός χρόνος (αυτόν τον μετρά ο driver). */
 #include "tsne.h"
 #include "grain.h"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 
 int OV_CAP = 0;
 atomic_int OV_R_DONE = 0;
@@ -66,8 +79,36 @@ static void branch_tree(ov_t *a) {
   atomic_store_explicit(&OV_R_DONE, 1, memory_order_relaxed);
 }
 
-/* Πόσα σκέλη παίρνει ο κλάδος A: round(p/4), όπως στα Pthreads (εκεί μετρημένο στα 8-32· στο
- * Cilk μετριέται ξανά σε όλα τα p). */
+/* Οι φυσικοί πυρήνες: πόσα διαφορετικά ζεύγη (package, core_id) έχουν οι online CPU (Linux, /sys·
+ * εδώ 16 CPU σε 8 πυρήνες). Αν δεν διαβάζονται: όσες οι λογικές CPU (τότε επικάλυψη μόνο με
+ * περισσότερους workers από CPU: η συντηρητική επιλογή). Μία φορά ανά εκτέλεση του προγράμματος. */
+static int physical_cores(void) {
+  static int cached = 0;
+  if (cached) return cached;
+  long n = sysconf(_SC_NPROCESSORS_ONLN);
+  if (n < 1) n = 1;
+  long key[1024];
+  int seen = 0;
+  for (long c = 0; c < n && c < 1024; c++) {
+    long v[2];
+    const char *what[2] = {"core_id", "physical_package_id"};
+    for (int w = 0; w < 2; w++) {
+      char path[128];
+      snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%ld/topology/%s", c, what[w]);
+      FILE *f = fopen(path, "r");
+      int ok = f && fscanf(f, "%ld", &v[w]) == 1;
+      if (f) fclose(f);
+      if (!ok) return cached = (int)n;
+    }
+    long k = v[1] * 1048576 + v[0];
+    int dup = 0;
+    for (int i = 0; i < seen; i++) dup |= key[i] == k;
+    if (!dup) key[seen++] = k;
+  }
+  return cached = seen > 0 ? seen : (int)n;
+}
+
+/* Πόσα σκέλη παίρνει ο κλάδος A: round(p/4), όπως στα Pthreads. */
 static int overlap_ways(int p) {
   const char *s = getenv("TSNE_OVERLAP_A");
   int k = s ? atoi(s) : (p + 2) / 4;
@@ -81,9 +122,12 @@ void overlap_run(const csr_t *G, double u, double *beta, double *cond, double *u
                  double *Frep, double *Z, int fuse, double *t) {
   ov_t a = {G, u, beta, cond, unif, P, Y, Fattr, at, m, D, fuse, theta, Frep, Z, t};
   int p = (int)__cilkrts_get_nworkers();
-  if (p < 2) {                     /* ένας worker: ο ένας κλάδος μετά τον άλλο */
+  const char *e = getenv("TSNE_OVERLAP");
+  int always = e && !strcmp(e, "always");
+  if (p < 2 || (p <= physical_cores() && !always)) {   /* ο ένας κλάδος μετά τον άλλο */
     branch_rows(&a);
     branch_tree(&a);
+    atomic_store_explicit(&OV_R_DONE, 0, memory_order_relaxed);
     return;
   }
   OV_CAP = overlap_ways(p);
