@@ -8,6 +8,7 @@
 #   make seq_clang    build/tsne_seq_clang  (το σειριακό με clang: βάση για το speedup του Cilk)
 #   make pthreads_prof build/tsne_pthreads_prof (Pthreads με χρόνους ανά thread, -DTSNE_PROFILE)
 #   make pool_bench   build/pool_bench      (κόστος άδειας δουλειάς / barrier / create-join)
+#   make crossover    build/crossover_<έκδοση> (κάτω από ποιο n κερδίζει το ακριβές O(n^2))
 #   make calibrate    build/calibrate       (τι μπορεί το μηχάνημα)
 #   make info         compilers και σημαίες
 #   make clean
@@ -67,7 +68,7 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench $(VERSIONS)
+.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench crossover $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
@@ -123,6 +124,15 @@ build/pthreads_prof/%.o: %.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FLAGS_pthreads) -DTSNE_PROFILE -MMD -MP -c -o $@ $<
 build/pthreads_prof/src/common/bisect.o: CFLAGS += $(FAST_pthreads)
 -include $(OBJ_pthreads_prof:.o=.d)
+
+# «Κάτω από ποιο n κερδίζει το ακριβές»: scripts/crossover.c με τα object files κάθε έκδοσης
+# (χωρίς το main.o), build/crossover_<έκδοση>.
+crossover: $(foreach v,$(READY),build/crossover_$(v))
+define CROSSOVER_RULE
+build/crossover_$(1): scripts/crossover.c $$(filter-out build/$(1)/src/common/main.o,$$(OBJ_$(1)))
+	$$(CC_$(1)) $$(CPPFLAGS) $$(CFLAGS) $$(FLAGS_$(1)) -o $$@ $$^ $$(LDLIBS)
+endef
+$(foreach v,$(VERSIONS),$(eval $(call CROSSOVER_RULE,$(v))))
 
 # Πόσο κοστίζει μια άδεια δουλειά της δεξαμενής, ένα barrier, και ένα pthread_create/join
 # (σημείο 1 του σχεδίου των Pthreads).

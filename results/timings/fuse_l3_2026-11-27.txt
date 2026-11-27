@@ -1,0 +1,15 @@
+Fusion (-fuse) and the L3 cache, 2026-11-27 ~02:55, performance mode, quiet machine (load ~5%).
+OpenMP, GOMP_SPINCOUNT=3000000, -noref -t 3, symmetrize + attraction (ms), two runs each.
+Random unweighted graphs, mean degree ~6 (python3 scripts/make_synthetic.py --l3test, and synth1M_u).
+The fused loop reads unif[j] and Y[j] for every neighbour: 24 bytes per node at random places.
+L3 = 16 MB (getconf LEVEL3_CACHE_SIZE).
+
+graph         n        24n      p=1 normal  p=1 fused     p=15 normal  p=15 fused
+synth400k_u   400000   9.6 MB   16.85 16.58 20.12 19.39   4.68 4.71    4.35 3.70
+synth650k_u   650000   15.6 MB  39.23 40.98 59.49 60.64   9.35 9.75    13.07 11.70
+synth1M_u     1000000  24 MB    75.06 73.68 109.00 112.46 19.11 19.41  32.30 28.48
+
+Also (results/timings/synth_2026-11-27.csv, 3 rounds): synth1M_w (weighted, n = 1M) sym + attr at 15
+threads, Pthreads: normal 327.2 + 36.2 = 363.4, fused 443.4 (+22%); coPapersDBLP (n = 540k, 13 MB,
+mean degree 56): fused wins at every p (fuse_2026-11-26.csv in ../prototypes and the repo -fuse runs);
+com-Amazon (n = 335k, 8 MB, degree 5.5): fused loses at p = 1-2 (+14-16%), wins or equal from p = 4.

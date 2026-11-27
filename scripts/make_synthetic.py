@@ -12,9 +12,13 @@ couple more graphs of about a million nodes, weighted or not»).
                                     να σταματά στο βάθος D)
   synth1M_u.mat, synth1M_u-Y0.mat   χωρίς βάρη: τυχαίο γράφημα με μέσο βαθμό ~6, σημεία
                                     ομοιόμορφα σε τετράγωνο
+Με --l3test γράφει ΕΠΙΠΛΕΟΝ synth400k_u και synth650k_u (όπως το synth1M_u, με 400.000 και 650.000
+κόμβους): για το πότε κερδίζει η συγχώνευση (-fuse), βλ. results/timings/fuse_l3_2026-11-27.txt.
 Ίδια μορφή με τα δοσμένα: A συμμετρικός αραιός (MATLAB double sparse), διαγώνιος μηδέν· Y0 2 x n
 (σε διάταξη MATLAB: x0, y0, x1, y1, ...)· u = 10, theta = 0.5. Δεν υπάρχει -ref.mat: ο driver
 τρέχει με -noref, και οι εκδόσεις συγκρίνονται μεταξύ τους (scripts/check_outputs.py)."""
+import sys
+
 import numpy as np
 import scipy.io
 import scipy.sparse as sp
@@ -67,3 +71,14 @@ A = symmetric(rows, cols, np.ones(m), N)
 A.data[:] = 1.0                            # διπλές ακμές: πάλι βάρος 1 (χωρίς βάρη)
 Y = rng.uniform(-60, 60, size=(N, 2))
 save("synth1M_u", A, Y)
+
+# ---- 3. (--l3test) τυχαία χωρίς βάρη, 400.000 και 650.000 κόμβοι: 24n bytes = 9,6 / 15,6 MB ----
+if "--l3test" in sys.argv:
+    rng2 = np.random.default_rng(7)
+    for n, name in [(400_000, "synth400k_u"), (650_000, "synth650k_u")]:
+        m = 3 * n
+        rows = rng2.integers(0, n, m)
+        cols = rng2.integers(0, n, m)
+        A = symmetric(rows, cols, np.ones(m), n)
+        A.data[:] = 1.0
+        save(name, A, rng2.uniform(-60, 60, size=(n, 2)))
