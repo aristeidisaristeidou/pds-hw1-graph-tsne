@@ -30,3 +30,16 @@ Bitwise check (same session): beta and Fattr of no -fuse, -fuse, TSNE_FUSE=alway
 k49_norm_10NN, com-Amazon, coPapersDBLP, synth1M_u: gcc (seq, OpenMP p = 1/15, Pthreads p = 1/8/15)
 and clang (seq_clang, Cilk p = 1/15); the only difference is the known Cilk / seq_clang Fattr
 on k49 (7.8e-16 relative), the same in every variant.
+
+With -overlap (Pthreads, -fuse -overlap -noref -t 5, 4 rounds, fuse_rule_overlap_2026-11-27.csv),
+total (wall) ms, median [range]. Branch A has kA = round(p/4) threads: 2 at p = 8 (the rule says
+no fusion there), 4 at p = 15 (rule: fuse if 24n fits).
+k49_norm_10NN 8  rule 12.2 [11.6-14.1]   always 11.9 [11.1-13.0]   never 12.2 [11.7-12.7]
+k49_norm_10NN 15 rule  8.7 [8.3-15.4]    always  8.2 [8.1-9.1]     never  9.0 [8.4-9.5]
+com-Amazon    8  rule 52.8 [51.9-59.9]   always 52.9 [49.2-60.1]   never 51.6 [50.5-53.7]
+com-Amazon    15 rule 38.0 [37.7-40.3]   always 39.6 [38.3-42.2]   never 38.0 [37.9-40.7]
+coPapersDBLP  8  rule 108.5 [103.4-115.4] always 106.0 [101.9-115.4] never 109.3 [106.7-113.8]
+coPapersDBLP  15 rule 80.3 [78.0-92.4]   always 79.9 [77.6-82.4]   never 82.0 [79.9-87.2]
+With overlap the choice matters little (<= 3%, inside the range): branch A is mostly hidden
+behind the tree branch. (At p = 15 rule and always run the same code on all three graphs; their
+gap, e.g. com-Amazon 38.0 vs 39.6, is the noise.)
