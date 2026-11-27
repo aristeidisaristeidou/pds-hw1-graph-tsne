@@ -1,0 +1,31 @@
+env 12:06:14 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d6_w done (env_ok=1, 12:06:26)
+env 12:06:27 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d7_w done (env_ok=1, 12:06:41)
+env 12:06:42 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_300k_d6_u done (env_ok=1, 12:07:01)
+env 12:07:02 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_400k_d6_u done (env_ok=1, 12:07:28)
+env 12:07:30 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_500k_d6_u done (env_ok=1, 12:08:02)
+env 12:08:04 load=12% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d6_w done (env_ok=1, 12:08:16)
+env 12:08:17 load=7% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d7_w done (env_ok=1, 12:08:31)
+env 12:08:33 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_300k_d6_u done (env_ok=1, 12:08:51)
+env 12:08:53 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_400k_d6_u done (env_ok=1, 12:09:18)
+env 12:09:20 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_500k_d6_u done (env_ok=1, 12:09:53)
+env 12:09:55 load=10% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d6_w done (env_ok=1, 12:10:07)
+env 12:10:09 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d7_w done (env_ok=1, 12:10:22)
+env 12:10:23 load=1% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_300k_d6_u done (env_ok=1, 12:10:43)
+env 12:10:44 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_400k_d6_u done (env_ok=1, 12:11:11)
+env 12:11:13 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_500k_d6_u done (env_ok=1, 12:11:47)
+env 12:11:49 load=9% power=best ac=1 vmmemWSL=13 state=awake OK

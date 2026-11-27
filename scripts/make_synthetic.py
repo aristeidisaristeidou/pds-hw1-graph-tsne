@@ -67,11 +67,16 @@ def random_graph(rng_, n, d, weighted):
 
 if "--fusetest" in sys.argv or "--fusetest-only" in sys.argv:
     rng3 = np.random.default_rng(11)
-    sets = [(200_000, d) for d in (4, 8, 16, 32, 64)] + [(50_000, 16)]
-    for n, d in sets:
+    # (n, d, ποια): οι πρώτες έξι και με και χωρίς βάρη· μετά (δεύτερο μέρος της μελέτης) με βάρη και
+    # d = 6, 7 (μη ομοιόμορφες γραμμές ~5-15% των μη μηδενικών: ανάμεσα στο d4 (0,8%) και στο d8 (28%)),
+    # και χωρίς βάρη με n = 300k-500k (24n = 7,2-12 MB: πού είναι το όριο της L3 στα λίγα threads).
+    sets = [(200_000, d, "uw") for d in (4, 8, 16, 32, 64)] + [(50_000, 16, "uw")]
+    sets += [(200_000, 6, "w"), (200_000, 7, "w"), (300_000, 6, "u"), (400_000, 6, "u"), (500_000, 6, "u")]
+    for n, d, kinds in sets:
         Y = rng3.uniform(-60, 60, size=(n, 2))
         for w in (False, True):
-            save(f"synthF_{n // 1000}k_d{d}_{'w' if w else 'u'}", random_graph(rng3, n, d, w), Y)
+            if ("w" if w else "u") in kinds:
+                save(f"synthF_{n // 1000}k_d{d}_{'w' if w else 'u'}", random_graph(rng3, n, d, w), Y)
     if "--fusetest-only" in sys.argv:
         sys.exit(0)
 

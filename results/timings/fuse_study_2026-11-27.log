@@ -1,0 +1,93 @@
+env 11:40:48 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_50k_d16_u done (env_ok=1, 11:40:51)
+env 11:40:53 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_50k_d16_w done (env_ok=1, 11:40:58)
+env 11:41:00 load=1% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d4_u done (env_ok=1, 11:41:10)
+env 11:41:12 load=12% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d4_w done (env_ok=1, 11:41:24)
+env 11:41:25 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d8_u done (env_ok=1, 11:41:37)
+env 11:41:38 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d8_w done (env_ok=1, 11:41:54)
+env 11:41:55 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d16_u done (env_ok=1, 11:42:09)
+env 11:42:11 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d16_w done (env_ok=1, 11:42:40)
+env 11:42:42 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d32_u done (env_ok=1, 11:43:03)
+env 11:43:04 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d32_w done (env_ok=1, 11:43:52)
+env 11:43:53 load=10% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d64_u done (env_ok=1, 11:44:24)
+env 11:44:26 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: synthF_200k_d64_w done (env_ok=1, 11:45:50)
+env 11:45:52 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: k49_norm_10NN done (env_ok=1, 11:45:58)
+env 11:45:59 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: com-Amazon done (env_ok=1, 11:46:25)
+env 11:46:27 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1: coPapersDBLP done (env_ok=1, 11:48:10)
+env 11:48:11 load=27% power=best ac=1 vmmemWSL=13 state=awake NOT-OK
+env 11:48:44 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_50k_d16_u done (env_ok=1, 11:48:47)
+env 11:48:48 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_50k_d16_w done (env_ok=1, 11:48:54)
+env 11:48:56 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d4_u done (env_ok=1, 11:49:07)
+env 11:49:08 load=30% power=best ac=1 vmmemWSL=13 state=awake NOT-OK
+env 11:49:41 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d4_w done (env_ok=1, 11:49:51)
+env 11:49:52 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d8_u done (env_ok=1, 11:50:04)
+env 11:50:05 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d8_w done (env_ok=1, 11:50:21)
+env 11:50:22 load=7% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d16_u done (env_ok=1, 11:50:37)
+env 11:50:38 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d16_w done (env_ok=1, 11:51:08)
+env 11:51:09 load=1% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d32_u done (env_ok=1, 11:51:30)
+env 11:51:32 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d32_w done (env_ok=1, 11:52:23)
+env 11:52:24 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d64_u done (env_ok=1, 11:52:57)
+env 11:52:59 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: synthF_200k_d64_w done (env_ok=1, 11:54:25)
+env 11:54:26 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: k49_norm_10NN done (env_ok=1, 11:54:33)
+env 11:54:35 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: com-Amazon done (env_ok=1, 11:54:59)
+env 11:55:00 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2: coPapersDBLP done (env_ok=1, 11:56:42)
+env 11:56:44 load=1% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_50k_d16_u done (env_ok=1, 11:56:48)
+env 11:56:49 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_50k_d16_w done (env_ok=1, 11:56:55)
+env 11:56:57 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d4_u done (env_ok=1, 11:57:07)
+env 11:57:08 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d4_w done (env_ok=1, 11:57:20)
+env 11:57:21 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d8_u done (env_ok=1, 11:57:33)
+env 11:57:34 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d8_w done (env_ok=1, 11:57:49)
+env 11:57:50 load=10% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d16_u done (env_ok=1, 11:58:05)
+env 11:58:07 load=0% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d16_w done (env_ok=1, 11:58:37)
+env 11:58:38 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d32_u done (env_ok=1, 11:58:59)
+env 11:59:01 load=7% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d32_w done (env_ok=1, 11:59:51)
+env 11:59:52 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d64_u done (env_ok=1, 12:00:25)
+env 12:00:27 load=10% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: synthF_200k_d64_w done (env_ok=1, 12:01:53)
+env 12:01:55 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: k49_norm_10NN done (env_ok=1, 12:02:01)
+env 12:02:02 load=11% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: com-Amazon done (env_ok=1, 12:02:28)
+env 12:02:29 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3: coPapersDBLP done (env_ok=1, 12:04:15)
+env 12:04:16 load=3% power=best ac=1 vmmemWSL=13 state=awake OK

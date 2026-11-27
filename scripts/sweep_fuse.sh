@@ -4,6 +4,7 @@
 #
 #   python3 scripts/make_synthetic.py --fusetest-only      (μία φορά: data/synthF_*)
 #   scripts/sweep_fuse.sh [γύροι]                          (~20 λεπτά με 3 γύρους)
+#   GRAPHS="synthF_200k_d6_w ..." DAY=2026-11-27_part2 scripts/sweep_fuse.sh   (μόνο αυτά, άλλο αρχείο)
 #
 # Γραφήματα: τα synthF_* (τυχαία, n = 200.000 με μέσο βαθμό 4-64, και 50.000 με 16, με και χωρίς
 # βάρη) και τα τρία δοσμένα. OpenMP (gcc) και Cilk (clang): ο πυρήνας είναι κοινός (kernels.h), αλλά
@@ -20,7 +21,7 @@ out=results/timings/fuse_study_$day.csv
 log=results/timings/fuse_study_$day.log
 echo "round,version,variant,graph,p,beta,sym,attr,build,centers,walk,grad,total,env_ok,time" > "$out"
 : > "$log"
-graphs="$(ls data/synthF_*-Y0.mat 2>/dev/null | sed 's|data/||; s|-Y0.mat||' | sort -V) k49_norm_10NN com-Amazon coPapersDBLP"
+graphs=${GRAPHS:-"$(ls data/synthF_*-Y0.mat 2>/dev/null | sed 's|data/||; s|-Y0.mat||' | sort -V) k49_norm_10NN com-Amazon coPapersDBLP"}
 for r in $(seq 1 "$rounds"); do
   for g in $graphs; do
     nr=""; case $g in synth*) nr=-noref ;; esac
