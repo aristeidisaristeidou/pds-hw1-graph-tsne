@@ -1,0 +1,30 @@
+Pthreads -overlap at small p (found in the final sweep, threads_2026-11-27_summary.csv), 2026-11-27 11:09.
+Total (wall) ms, Pthreads base -> opt (-fuse -overlap), kA = round(p/4), at least 1:
+  k49_norm_10NN  p=2 +19%  p=3 +19%  p=4 +36%  p=6 +6%  p=8 +14%  p=10 +2%  p=14 -2%  p=15 -4%  p=24/32 -34%
+  synth1M_w      p=4 +27%  p=8 +11%  p=15 +1%  p=16 -4%
+  com-Amazon     within +-6% at every p;   coPapersDBLP -4% (p=2) ... -31% (p=16);   synth1M_u within +-3%
+(The kA rule was measured only at p = 8-32: pthreads_overlap_2026-11-27.csv; k49 +9% at 8 was known.)
+
+Diagnosis (one process each, -noref -t 5; phases are per branch and overlap; total is wall):
+                                 beta    sym    attr  walk    total
+k49 p=4  base                    6.9     1.59   0.39  5.4     14.9
+k49 p=4  -overlap (kA=1)        12.7     3.95   0.44  7.4     17.1
+k49 p=4  -overlap, TSNE_SYM=cursors  12.5  3.54  0.40  7.1     16.5
+k49 p=4  -overlap, kA=2         12.3     3.90   0.36 10.5     16.7
+k49 p=8  base                    4.1     1.58   0.36  3.4      9.9
+k49 p=8  -overlap (kA=2)         7.5     2.41   0.31  4.2     10.4
+synth1M_w p=4 base             207      365     53   252      907
+synth1M_w p=4 -overlap (kA=1)  467      514     49   342     1027
+synth1M_w p=4 -overlap, cursors 468     578     48   329     1114
+synth1M_w p=4 -overlap, kA=2   394      446     51   489      901
+synth1M_w p=8 base             121      318     35   152      650
+synth1M_w p=8 -overlap (kA=2)  294      384     35   204      717
+
+Reading (k49, p=4): branch B (tree + walk, 3 threads) ends at ~7.4 ms; until then beta runs on kA = 1
+thread, then all 4 threads help (beta ends at ~12.3 = 7.4 + the remaining ~19.6 ms of work / 4). That
+part is as good as it can be. The loss is the symmetrization: with helpers present (reach > p) the rule
+forces binary search (3.95 ms with 4 threads) instead of the cursors (1.59 ms with 4 threads in base);
+cursors without the helpers run on kA = 1 thread (3.5 ms). On weighted graphs the rows branch is heavy
+(the bisection is computation that scales), so it is the critical path and overlap has little to hide;
+on unweighted graphs (coPapersDBLP) the rows branch is light and memory-bound and overlap wins.
+synth1M_w p=4: the same (sym 514 search vs 365 cursors); kA = 2 brings it back to base (901 vs 907).
