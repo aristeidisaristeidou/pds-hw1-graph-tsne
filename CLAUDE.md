@@ -87,7 +87,36 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
 
 ## Κατάσταση (2026-11-27)
 
-### ΕΠΟΜΕΝΟ ΒΗΜΑ (27/11 ~17:10)
+### ΕΠΟΜΕΝΟ ΒΗΜΑ (28/11 ~01:20): ο κώδικας ΠΑΓΩΣΕ· τελικές μετρήσεις τη νύχτα, μετά report
+
+**Η νύχτα 27→28/11 (εγκρίθηκε: «τελική μέτρηση όλων σε μία συνεδρία, χωρίς επίβλεψη»)**, με αυτή τη σειρά:
+1. `SYNTH="synth1M_w synth1M_u synthR_coPapersDBLP" DAY=2026-11-28 scripts/sweep_threads.sh` (όλες οι εκδόσεις,
+   base + opt, p = 1–32, 8 γύροι στα 14–16): **τα δεδομένα του report** (`threads_2026-11-28*`).
+2. `VERSION=pthreads DAY=2026-11-28_pthreads scripts/sweep_ablation.sh 8` και `VERSION=cilk DAY=2026-11-28_cilk
+   scripts/sweep_ablation.sh 8`: «τι δίνει η καθεμία» (base / fuse / overlap / opt στα 8, 15, 16).
+3. Σύνοψη (`summarize_threads.py --csv`), γραφήματα (`plot_threads.py`, `plot_renumber.py` από το
+   `threads_2026-11-28_summary.csv`), commit. Τα παλιά (27b, 27c) μένουν ως ιστορικό.
+Πριν: καπάκι ανοιχτό, οθόνη «Never», `scripts/envcheck.sh`.
+
+**Έγινε 27/11 βράδυ – 28/11 ~01:20 (όλα με μέτρηση, εγκεκριμένα σημείο προς σημείο):**
+- **Tiling στο ακριβές** (`da62da0`· βλ. «Έγινε: tiling» παρακάτω).
+- **Επικάλυψη στο Cilk** (`5909fcc`…`97afc55`): kA σκέλη με **κοινό μετρητή** (`capped_for`, `grain.h`), βοήθεια
+  όταν τελειώσει ο R, **σε κάθε p**. Μετρήθηκαν κυκλικό / μονάδες / μπλοκ / μετρητής (και σε συνθετικά με
+  μαζεμένες βαριές γραμμές, `make_synthetic.py --clustered`: synthC1/C5/C1h/C5h): μετρητής 0,9% μέσο από τον
+  καλύτερο. Λάθη του Claude («η ανισορροπία κοστίζει λίγο», «A 4× τον R») στο NOTES.
+- **Επικάλυψη με το β πρώτο** (Pthreads `cca3a48`, Cilk `a0bea3d`): το β με όλα τα threads, μετά συμμ. + έλξη ∥
+  δέντρο + walk. Ποτέ πιο αργό από `-fuse` πέρα από τον θόρυβο (p = 2–15, 5 γραφήματα)· k49 στα 15 −14%,
+  synth1M_w −9..−11%· κόστος coPapersDBLP στα 15 (Pthreads 76,6 → 82,4). Απόφαση του χρήστη: «η πιο robust».
+- **Συμμετρικοποίηση με blocking** (`c33322e`, `bb6b10b`): propagation blocking (κοινό στο `kernels.h`,
+  `symblock_*`), κανόνας `symblock_pays`: **8·nnz_nu·(1 − λ_nu) > L3 και p·64·rows_nu > L3**, κάδοι 32·nnz/L2,
+  έλξη χωριστά. Στα 3 δοσμένα και στα γραφήματα χωρίς βάρη: όχι (ίδιος κώδικας). synth1M_w στα 15: Pthreads
+  535 → 339, OpenMP 589 → 373, Cilk 617 → 380 ms· σειριακό ίσο· 2 threads −8..−9%. P ίδιο bit· έλεγχοι: 126
+  συνδυασμοί ίδια bit, ASan, TSan, Cilksan στο -O0 (στο -O1 ψευδείς αναφορές, NOTES). Πρωτότυπο και έλεγχος
+  του κανόνα σε γραφήματα που δεν είχε δει: `../prototypes/symblock*`.
+- Δεδομένα: `results/timings/{direct_tile,crossover_*_tiled,cilk_cap_*,ablation_2026-11-27_cilk_*,
+  ablation_2026-11-27_pthreads_smallp*,pthreads_ov_beta_first,cilk_ov_beta_first,symblock_2026-11-28*}`.
+
+### ΕΠΟΜΕΝΟ ΒΗΜΑ (27/11 ~17:10· ιστορικό)
 
 1. **Tiling στα μικρά n: απόφαση του χρήστη (27/11 ~17:15): (α), μένει ως έχει** (ένας κανόνας· το
    κόστος 1–4% στον gcc με 1–2 threads όταν 32n ≤ L2 γράφεται στο report με την αιτία του· ένας κανόνας
