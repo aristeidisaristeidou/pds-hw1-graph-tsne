@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Σύνοψη των τελικών μετρήσεων (results/timings/threads_<ημ/νία>.csv, scripts/sweep_threads.sh).
+
+    python3 scripts/summarize_threads.py results/timings/threads_2026-11-27.csv [--csv έξοδος.csv]
+
+Για κάθε γράφημα, έκδοση, τρόπο (base / opt) και p, πάνω στις διεργασίες (γύρους):
+  - ο διάμεσος του συνόλου (στήλη total: ο συνολικός χρόνος, wall· με -overlap οι φάσεις
+    επικαλύπτονται και μόνο αυτός μετρά) και το εύρος (min-max)·
+  - πόσες διεργασίες ήταν «κακές»: σύνολο > 1,25 x τον διάμεσο της ίδιας ομάδας (ίδιος ορισμός με
+    τις μελέτες των Pthreads, αλλά ως προς την ίδια παραλλαγή: εδώ κάθε ομάδα είναι μία ρύθμιση)·
+  - οι διάμεσοι κάθε φάσης·
+  - το speedup ως προς το σειριακό του ίδιου compiler και του ίδιου τρόπου (OpenMP, Pthreads ως προς
+    seq· Cilk ως προς seq_clang· συμφωνήθηκε 26/11).
+Γραμμές με env_ok = 0 (ο έλεγχος περιβάλλοντος απέτυχε για 60 λεπτά) μετρώνται χωριστά και δεν
+μπαίνουν στους διαμέσους. Με --csv γράφει και τον πίνακα (για τα γραφήματα, scripts/plot_*.py)."""
+import csv
+import statistics as st
+import sys
+from collections import defaultdict
+
+PH = ["beta", "sym", "attr", "build", "centers", "walk", "grad"]
+path = sys.argv[1]
+out_csv = sys.argv[sys.argv.index("--csv") + 1] if "--csv" in sys.argv else None
+
+R = defaultdict(list)
+skipped = 0
+for r in csv.DictReader(open(path)):
+    if not r["total"]:
+        skipped += 1          # η διεργασία απέτυχε (καμία γραμμή csv)
+        continue
+    if r.get("env_ok", "1") == "0":
+        skipped += 1
+        continue
+    x = {k: float(r[k]) for k in PH}
+    x["total"] = float(r["total"])
+    R[(r["graph"], r["version"], r["mode"], int(r["p"]))].append(x)
+
+BASE = {"seq": "seq", "openmp": "seq", "pthreads": "seq", "seq_clang": "seq_clang", "cilk": "seq_clang"}
+summary = {}
+for key, L in R.items():
+    tot = [x["total"] for x in L]
+    med = st.median(tot)
+    summary[key] = {
+        "n": len(L), "total": med, "min": min(tot), "max": max(tot),
+        "bad": sum(t > 1.25 * med for t in tot),
+        **{k: st.median(x[k] for x in L) for k in PH},
+    }
+
+graphs = [g for g in ["k49_norm_10NN", "com-Amazon", "coPapersDBLP", "synth1M_w", "synth1M_u"]
+          if any(k[0] == g for k in summary)]
+rows = []
+if skipped:
+    print(f"({skipped} processes left out: failed or env_ok = 0)\n")
+for g in graphs:
+    for mode in ["base", "opt"]:
+        print(f"== {g}, {mode} (ms; speedup vs the sequential of the same compiler and mode)")
+        print(f"   {'version':10s} {'p':>3s} {'n':>2s} {'total':>9s} {'range':>17s} {'bad':>3s} {'speedup':>7s}  "
+              + " ".join(f"{k:>8s}" for k in PH))
+        for v in ["seq", "seq_clang", "openmp", "cilk", "pthreads"]:
+            for p in sorted(k[3] for k in summary if k[:3] == (g, v, mode)):
+                s = summary[(g, v, mode, p)]
+                b = summary.get((g, BASE[v], mode, 1))
+                sp = b["total"] / s["total"] if b else float("nan")
+                print(f"   {v:10s} {p:3d} {s['n']:2d} {s['total']:9.2f} {s['min']:8.2f}-{s['max']:8.2f} "
+                      f"{s['bad']:3d} {sp:7.2f}  " + " ".join(f"{s[k]:8.2f}" for k in PH))
+                rows.append([g, v, mode, p, s["n"], s["total"], s["min"], s["max"], s["bad"], sp]
+                            + [s[k] for k in PH])
+        print()
+
+if out_csv:
+    with open(out_csv, "w") as f:
+        f.write("graph,version,mode,p,n,total,min,max,bad,speedup," + ",".join(PH) + "\n")
+        for r in rows:
+            f.write(",".join(f"{x:.4f}" if isinstance(x, float) else str(x) for x in r) + "\n")
