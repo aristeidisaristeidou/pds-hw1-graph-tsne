@@ -44,7 +44,7 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
 
 /* Βήμα 2 και φάση 2 σε ένα πέρασμα (επιλογή -fuse): ο ίδιος P με τη symmetrize και το
  * ίδιο Fattr με την compute_attraction, ίδια bit προς bit. Βλ. kernels.h. Ο κανόνας
- * fuse_pays (kernels.h) αποφασίζει αν αξίζει· αν όχι, καλεί symmetrize + compute_attraction
+ * fuse_mode (kernels.h) αποφασίζει αν αξίζει· αν όχι, symmetrize + compute_attraction
  * (ίδιο αποτέλεσμα, και ο χρόνος των δύο μετριέται μαζί, στο "P: symmetrize"). */
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr);

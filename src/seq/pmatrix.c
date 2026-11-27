@@ -30,14 +30,31 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   free(cursor);
 }
 
-/* Το ίδιο, μαζί με την έλξη κάθε γραμμής στον ίδιο βρόχο (επιλογή -fuse, kernels.h). Με ένα
- * thread ο κανόνας fuse_pays λέει όχι (p >= 4), εκτός αν TSNE_FUSE=always. */
+/* Το ίδιο, μαζί με την έλξη κάθε γραμμής στον ίδιο βρόχο (επιλογή -fuse, kernels.h). Αν θα
+ * γίνει σε ένα πέρασμα ή σε δύο το αποφασίζει η fuse_mode (kernels.h), με p = 1· με ένα πέρασμα
+ * και εγγραφές (S = 3 ή 4), πρώτα φτιάχνονται οι εγγραφές. Ίδιο αποτέλεσμα με κάθε τρόπο. */
+static double *REC;          /* οι εγγραφές {x, y, unif} (build_rec) */
+static size_t RECcap;
+
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr) {
-  if (!fuse_pays(G->n, 1)) {
+  double nnz_nu = 0;          /* τα μη μηδενικά των μη ομοιόμορφων γραμμών */
+  for (int64_t i = 0; i < G->n; i++)
+    if (unif[i] == 0.0) nnz_nu += (double)(G->ptr[i + 1] - G->ptr[i]);
+  int S = fuse_mode(G->n, nnz_nu, 1);
+  if (S == FUSE_NO) {
     symmetrize(G, cond, unif, P);
     compute_attraction(G, P, Y, Fattr);
     return;
+  }
+  if (S > 0) {
+    if ((size_t)S * (size_t)G->n > RECcap) {
+      free(REC);
+      RECcap = (size_t)S * (size_t)G->n;
+      REC = malloc(RECcap * sizeof *REC);
+      if (!REC) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
+    }
+    build_rec(REC, S, Y, unif, 0, G->n);
   }
   int64_t *cursor = malloc((size_t)G->n * sizeof *cursor);
   if (!cursor) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
@@ -45,7 +62,7 @@ void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, 
 
   double scale = 1.0 / (2.0 * (double)G->n);
   for (int64_t i = 0; i < G->n; i++)
-    prow_symmetrize_attract(G, i, cond, unif, cursor, scale, P, 0, Y, Fattr);
+    prow_symmetrize_attract_v(G, i, cond, unif, cursor, scale, P, 0, Y, Fattr, REC, S);
 
   free(cursor);
 }
