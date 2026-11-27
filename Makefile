@@ -9,6 +9,7 @@
 #   make pthreads_prof build/tsne_pthreads_prof (Pthreads με χρόνους ανά thread, -DTSNE_PROFILE)
 #   make pool_bench   build/pool_bench      (κόστος άδειας δουλειάς / barrier / create-join)
 #   make crossover    build/crossover_<έκδοση> (κάτω από ποιο n κερδίζει το ακριβές O(n^2))
+#   make dump_stages  build/dump_stages_<έκδοση> (beta, cond, P, Fattr: πού γεννιέται μια διαφορά)
 #   make calibrate    build/calibrate       (τι μπορεί το μηχάνημα)
 #   make info         compilers και σημαίες
 #   make clean
@@ -68,7 +69,7 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench crossover $(VERSIONS)
+.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench crossover dump_stages $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
@@ -133,6 +134,16 @@ build/crossover_$(1): scripts/crossover.c $$(filter-out build/$(1)/src/common/ma
 	$$(CC_$(1)) $$(CPPFLAGS) $$(CFLAGS) $$(FLAGS_$(1)) -o $$@ $$^ $$(LDLIBS)
 endef
 $(foreach v,$(VERSIONS),$(eval $(call CROSSOVER_RULE,$(v))))
+
+# Τα ενδιάμεσα αποτελέσματα (beta, cond, P, Fattr) μιας έκδοσης: σε ποιο βήμα γεννιέται μια
+# διαφορά ανάμεσα σε δύο εκδόσεις (scripts/dump_stages.c). Και για το seq_clang.
+dump_stages: $(foreach v,$(READY) seq_clang,build/dump_stages_$(v))
+define DUMP_RULE
+build/dump_stages_$(1): scripts/dump_stages.c $$(filter-out build/$(1)/src/common/main.o,$$(OBJ_$(1)))
+	$(2) $$(CPPFLAGS) $$(CFLAGS) $(3) -o $$@ $$^ $$(LDLIBS)
+endef
+$(foreach v,$(VERSIONS),$(eval $(call DUMP_RULE,$(v),$$(CC_$(v)),$$(FLAGS_$(v)))))
+$(eval $(call DUMP_RULE,seq_clang,$(CILKCC),$(FLAGS_seq)))
 
 # Πόσο κοστίζει μια άδεια δουλειά της δεξαμενής, ένα barrier, και ένα pthread_create/join
 # (σημείο 1 του σχεδίου των Pthreads).
