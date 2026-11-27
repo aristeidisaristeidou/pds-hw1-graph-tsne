@@ -1,0 +1,7 @@
+('cilk', 1) crossover n ≈ [1522]  full n: BH 22.90 ms, exact 309.6 ms, ratio 13.5  max round spread x1.06 500:0.56 1000:0.77 1250:0.89 1500:0.99 1750:1.10 2000:1.24 4000:2.12
+('cilk', 15) crossover n ≈ [1643]  full n: BH 3.15 ms, exact 67.1 ms, ratio 21.5  max round spread x1.23 500:0.40 1000:0.68 1250:0.81 1500:0.91 1750:1.06 2000:1.20 4000:2.14
+('openmp', 1) crossover n ≈ [1608]  full n: BH 21.46 ms, exact 282.2 ms, ratio 13.1  max round spread x1.05 500:0.51 1000:0.74 1250:0.84 1500:0.96 1750:1.05 2000:1.18 4000:1.93
+('openmp', 15) crossover n ≈ [1316]  full n: BH 3.07 ms, exact 78.6 ms, ratio 26.7  max round spread x2.81 500:0.59 1000:0.89 1250:0.97 1500:1.06 1750:1.02 2000:1.11 4000:1.89
+('pthreads', 1) crossover n ≈ [1557]  full n: BH 21.47 ms, exact 283.9 ms, ratio 13.2  max round spread x1.08 500:0.55 1000:0.77 1250:0.88 1500:0.98 1750:1.08 2000:1.19 4000:2.07
+('pthreads', 15) crossover n ≈ [1057]  full n: BH 2.94 ms, exact 74.3 ms, ratio 25.4  max round spread x1.42 500:0.65 1000:0.98 1250:1.06 1500:1.11 1750:1.10 2000:1.20 4000:2.04
+('seq', 1) crossover n ≈ [1534]  full n: BH 21.16 ms, exact 286.6 ms, ratio 13.5  max round spread x1.06 500:0.56 1000:0.78 1250:0.88 1500:0.99 1750:1.08 2000:1.21 4000:1.99
