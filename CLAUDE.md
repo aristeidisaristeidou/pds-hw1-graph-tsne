@@ -781,11 +781,25 @@ CILK_NWORKERS=16 ./build/tsne_cilk data/<γράφημα> -t 7
 python3 scripts/check_outputs.py dir [άλλος_dir]
 scripts/sweep_omp.sh <γράφημα> | scripts/sweep_grain.sh <γράφημα> | scripts/sweep_trees.sh <γράφημα>
 python3 scripts/summarize_omp.py | python3 scripts/summarize_grain.py
+TSNE_THREADS=15 ./build/tsne_pthreads data/<γράφημα> -t 5 -fuse -overlap      # Pthreads, βελτιστοποιημένος
+scripts/envcheck.sh [-v]           # πριν από ΚΑΘΕ μέτρηση: φόρτος, Power Mode, πρίζα, vmmemWSL, Modern Standby
+scripts/sweep_threads.sh           # τελικές (DAY=..., START=..., ONLY=real|synth, SYNTH="..."), ~50 λεπτά
+python3 scripts/summarize_threads.py results/timings/threads_<ημ>.csv --csv ..._summary.csv
+scripts/sweep_ablation.sh [γύροι]  # «τι δίνει η καθεμία» (Pthreads base/fuse/overlap/opt στα 8/15/16)
+scripts/sweep_crossover.sh [γύροι] + python3 scripts/summarize_crossover.py   # κάτω από ποιο n το ακριβές
+scripts/make_outputs.sh + python3 scripts/agreement.py --csv ...              # results/outputs, συμφωνία
+make dump_stages + python3 scripts/compare_stages.py A B data/<γράφημα>       # πού γεννιέται μια διαφορά
+python3 scripts/plot_threads.py <summary.csv> figures | plot_crossover.py | plot_renumber.py   # γραφήματα
+python3 scripts/make_synthetic.py [--fusetest-only | --l3test]   # data/synth* (δεν μπαίνουν στο git)
+python3 scripts/make_renumbered.py coPapersDBLP                  # data/synthR_coPapersDBLP
+scripts/sweep_fuse.sh (GRAPHS, VARIANTS, PS, DAY) + summarize_fuse.py + compare_layouts.py  # μελέτη συγχώνευσης
 ```
 
 Μεταβλητές περιβάλλοντος (όλες για μετρήσεις· χωρίς αυτές, οι αποφάσεις του πίνακα):
 `TSNE_GRAIN=rule|<n>|auto` (το `auto` μόνο Cilk)· `OMP_SCHEDULE` (υπερισχύει στο OpenMP)·
-`TSNE_SYM=cursors|search`· `TSNE_BLOCKS=<k>` (Cilk radix: k × workers).
+`TSNE_SYM=cursors|search`· `TSNE_BLOCKS=<k>` (Cilk radix: k × workers)· `TSNE_FUSE=always|never`
+(αλλιώς ο κανόνας `fuse_pays`)· Pthreads: `TSNE_THREADS`, `TSNE_WAIT=pbarrier|spin`, `TSNE_SPIN_US`,
+`TSNE_PIN`, `TSNE_OVERLAP_A`· OpenMP στις μετρήσεις: `GOMP_SPINCOUNT=3000000`.
 
 Σημαίες: `-std=gnu11 -O3 -march=native -ffp-contract=fast -fopenmp-simd -Wall -Wextra`·
 `-ffast-math` μόνο στο `bisect.c` (Cilk και `-fveclib=libmvec`). gcc 13.3 για seq/OpenMP/Pthreads,
@@ -805,8 +819,13 @@ OpenCilk 3.0 (clang 19.1.7, `/opt/opencilk-3.0.0`) για Cilk και `seq_clang
   `attraction.c`, `tree_adaptive.c` (radix ανά thread, `QUAD_CHUNK 32`), `walk.c`, `gradient.c`, `direct.c`.
 - `src/cilk/`: `grain.h` (ίδιος κανόνας), `sum.h` (reducer), `pmatrix.c`, `attraction.c`,
   `tree_adaptive.c` (`TSNE_BLOCKS`), `walk.c`, `gradient.c`, `direct.c`.
-- `scripts/`: `check_outputs.py`, `sweep_trees.sh`, `sweep_omp.sh` + `summarize_omp.py`,
-  `sweep_grain.sh` + `summarize_grain.py`, `calibrate.c`.
+- `src/pthreads/`: `pool.h`/`pool.c` (δεξαμενή, ομάδες, `par_for` με βοηθούς, `team_split_run`),
+  `overlap.c` (`-overlap`), `grain.h`, και ένα αρχείο ανά φάση· `pmatrix.c`: μετρητές με δύο `par_for`
+  πάνω στα μπλοκ (27/11).
+- `kernels.h` επίσης: `fuse_pays` (κανόνας της συγχώνευσης) και `graph_locality` (δείγμα τοπικότητας).
+- `scripts/`: βλ. τις εντολές παραπάνω· παλιότερα: `check_outputs.py`, `sweep_trees.sh`, `sweep_omp.sh` +
+  `summarize_omp.py`, `sweep_grain.sh` + `summarize_grain.py`, `sweep_pthreads.sh` + `summarize_pthreads.py`,
+  `calibrate.c`, `crossover.c`, `pool_bench.c`, `priority_test.sh`, `summarize_profile.py`.
 
 **Μηχάνημα:** AMD Ryzen 9 5900HX, 8 πυρήνες / 16 hardware threads, L2 512 KB ανά πυρήνα, L3 16 MB
 κοινή, WSL2 με Ubuntu 24.04, ~9,7 GB μνήμης, RTX 3050 Laptop (δεν χρησιμοποιείται).
