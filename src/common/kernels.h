@@ -84,22 +84,13 @@ static inline void store_P(double *a, double v, int nt) {
  * το p_ij (1 + |y_i - y_j|^2)^-1 (y_i - y_j). Τη χρησιμοποιούν και η attraction_row
  * (φάση 2, παρακάτω) και οι prow_symmetrize*_attract, ώστε η πράξη να είναι γραμμένη
  * ΜΙΑ φορά: έτσι οι δύο τρόποι δίνουν το F_attr ίδιο bit προς bit.             */
-static inline void attraction_add_s(double xi, double yi, const double *Y, int sy, int64_t j,
-                                    double pij, double *fx, double *fy) {
-  double dx = xi - Y[sy * j];
-  double dy = yi - Y[sy * j + 1];
+static inline void attraction_add(double xi, double yi, const double *Y, int64_t j,
+                                  double pij, double *fx, double *fy) {
+  double dx = xi - Y[2 * j];
+  double dy = yi - Y[2 * j + 1];
   double a = pij / (1.0 + dx * dx + dy * dy);   /* το στοιχείο a_ij του A */
   *fx += a * dx;
   *fy += a * dy;
-}
-
-/* Το Y όπως το δίνει ο driver: x_j, y_j στις θέσεις 2j, 2j+1 (βήμα 2). Το «βήμα» sy της
- * attraction_add_s υπάρχει για τις εγγραφές της συγχώνευσης (fuse_mode, παρακάτω), όπου ο
- * κόμβος j πιάνει 3 ή 4 θέσεις. Το sy είναι πάντα σταθερά στην κλήση και η συνάρτηση inline:
- * ο compiler βγάζει τον ίδιο κώδικα με το Y[2 * j]. */
-static inline void attraction_add(double xi, double yi, const double *Y, int64_t j,
-                                  double pij, double *fx, double *fy) {
-  attraction_add_s(xi, yi, Y, 2, j, pij, fx, fy);
 }
 
 /* ---- Φάση 1, βήμα 2 -----------------------------------------------------
@@ -171,116 +162,118 @@ static inline void prow_symmetrize_search(const csr_t *G, int64_t i, const doubl
  * συμμετρικοποίηση, τα p_ij είναι ακόμα σε καταχωρητές· άρα η έλξη γίνεται στον ίδιο
  * βρόχο, και τα idx[k] και P[k] δεν ξαναδιαβάζονται από τη μνήμη σε δεύτερο πέρασμα.
  * Στο coPapersDBLP αυτό είναι ~370 MB λιγότερα, σε φάσεις που περιορίζει η μνήμη:
- * συμμ. + έλξη στα 15-16 threads ~40 -> ~24 ms (../prototypes/fuse.c). Πότε κερδίζει και
- * πότε όχι: fuse_mode, παρακάτω. Ο P γράφεται κανονικά: τον «υπολογίζουμε» και τον χρειάζεται
- * ο έλεγχος.
+ * συμμ. + έλξη στα 15-16 threads ~40 -> ~24 ms (../prototypes/fuse.c). Με 1-2 threads
+ * σε μικρό βαθμό (com-Amazon) είναι λίγο πιο αργό (+14%), γιατί τότε η μνήμη δεν είναι
+ * ο περιορισμός. Ο P γράφεται κανονικά: τον «υπολογίζουμε» και τον χρειάζεται ο έλεγχος.
  *
  * Ίδιες με τις prow_symmetrize / prow_symmetrize_search, συν την έλξη της γραμμής i
- * στα F[2i], F[2i+1]. Το unif διαβάζεται ως U[su * j] και το Y ως Y[sy * j]: βλ. τις _v. */
-static inline void prow_symmetrize_attract_s(const csr_t *G, int64_t i, const double *cond,
-                                             const double *U, int su, int64_t *cursor, double scale,
-                                             double *P, int nt, const double *Y, int sy, double *F) {
-  double pi = U[su * i], xi = Y[sy * i], yi = Y[sy * i + 1];
+ * στα F[2i], F[2i+1].                                                          */
+static inline void prow_symmetrize_attract(const csr_t *G, int64_t i, const double *cond,
+                                           const double *unif, int64_t *cursor, double scale,
+                                           double *P, int nt, const double *Y, double *F) {
+  double pi = unif[i], xi = Y[2 * i], yi = Y[2 * i + 1];
   double fx = 0.0, fy = 0.0;
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
     double pij = pi != 0.0 ? pi : cond[k];
-    double pji = U[su * j];
+    double pji = unif[j];
     if (pji == 0.0) pji = cond[cursor[j]++];
     double p = (pij + pji) * scale;              /* το P[k] */
     store_P(&P[k], p, nt);
-    attraction_add_s(xi, yi, Y, sy, j, p, &fx, &fy);
+    attraction_add(xi, yi, Y, j, p, &fx, &fy);
   }
   F[2 * i] = fx;
   F[2 * i + 1] = fy;
 }
 
-static inline void prow_symmetrize_search_attract_s(const csr_t *G, int64_t i, const double *cond,
-                                                    const double *U, int su, double scale, double *P,
-                                                    int nt, const double *Y, int sy, double *F) {
-  double pi = U[su * i], xi = Y[sy * i], yi = Y[sy * i + 1];
+static inline void prow_symmetrize_search_attract(const csr_t *G, int64_t i, const double *cond,
+                                                  const double *unif, double scale, double *P,
+                                                  int nt, const double *Y, double *F) {
+  double pi = unif[i], xi = Y[2 * i], yi = Y[2 * i + 1];
   double fx = 0.0, fy = 0.0;
   for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
     int64_t j = G->idx[k];
     double pij = pi != 0.0 ? pi : cond[k];
-    double pji = U[su * j];
+    double pji = unif[j];
     if (pji == 0.0) pji = cond[find_in_row(G, j, i)];
     double p = (pij + pji) * scale;
     store_P(&P[k], p, nt);
-    attraction_add_s(xi, yi, Y, sy, j, p, &fx, &fy);
+    attraction_add(xi, yi, Y, j, p, &fx, &fy);
   }
   F[2 * i] = fx;
   F[2 * i + 1] = fy;
 }
 
-/* Οι δύο τρόποι του συγχωνευμένου βρόχου (πάντα με σταθερά βήματα, άρα ο compiler φτιάχνει
- * χωριστό κώδικα για τον καθένα):
- *   S = 0   unif και Y χωριστά, όπως τα έχουμε (unif[j]: βήμα 1, Y: βήμα 2)· δύο άλματα στη
- *           μνήμη ανά γείτονα, σε δύο διαφορετικές γραμμές cache·
- *   S = 3/4 οι «εγγραφές» R (build_rec, παρακάτω): R[S j] = x_j, R[S j + 1] = y_j,
- *           R[S j + 2] = unif[j], ένα άλμα ανά γείτονα (24 bytes· με S = 4 γεμίζονται στα 32,
- *           ώστε καμία να μην πέφτει πάνω σε δύο γραμμές cache των 64). Πρωτότυπο, 27/11.
- * Ίδιες πράξεις, ίδια σειρά: ίδιο P και F bit προς bit με όλους τους τρόπους. */
-static inline void prow_symmetrize_attract_v(const csr_t *G, int64_t i, const double *cond,
-                                             const double *unif, int64_t *cursor, double scale,
-                                             double *P, int nt, const double *Y, double *F,
-                                             const double *R, int S) {
-  if (S == 3)      prow_symmetrize_attract_s(G, i, cond, R + 2, 3, cursor, scale, P, nt, R, 3, F);
-  else if (S == 4) prow_symmetrize_attract_s(G, i, cond, R + 2, 4, cursor, scale, P, nt, R, 4, F);
-  else             prow_symmetrize_attract_s(G, i, cond, unif, 1, cursor, scale, P, nt, Y, 2, F);
-}
+/* -fuse: ένα πέρασμα (συμμετρικοποίηση + έλξη μαζί) ή δύο; Κανόνας της 27/11, από τρεις μελέτες
+ * (results/timings/fuse_study_2026-11-27_findings.txt: 480 μετρήσεις, 22 γραφήματα, p = 1-15).
+ *
+ * Τι αποφασίζει: ο συγχωνευμένος βρόχος διαβάζει, για κάθε γείτονα j, σε τυχαίες θέσεις το unif[j]
+ * και το Y[j] (και, στις μη ομοιόμορφες γραμμές, το cond της j και τον μετρητή της) ταυτόχρονα.
+ * Αν αυτά χωράνε στην cache, κερδίζει (γλιτώνει ένα πέρασμα πάνω στα idx και P)· αν όχι, χάνει.
+ *   W = 24 n                             unif[j] + Y[j]: 8 + 16 bytes ανά κόμβο
+ *     + 8 nnz_nu + 8 n p                 μόνο αν υπάρχουν μη ομοιόμορφες γραμμές: το cond τους
+ *                                        (nnz_nu = τα μη μηδενικά τους) και οι μετρητές (n ανά thread)
+ * Συγχώνευση αν  W (1 - λ) <= c(p) L3,  όπου:
+ *   c(p) = 0,45 + 0,40 (p - 1) / (NCPU - 1), το πολύ 0,85. Με λίγα threads ο βρόχος περιορίζεται από
+ *          τα άλματα στη μνήμη και αντέχει λίγα (0,45 της L3)· με όλα τα CPU από το εύρος ζώνης, που
+ *          η συγχώνευση εξοικονομεί (0,85). Ρυθμισμένο σε τυχαία γραφήματα, που δεν έχουν καμία
+ *          τοπικότητα, δηλαδή στη χειρότερη περίπτωση: σε κάθε άλλο γράφημα ίδιου μεγέθους η
+ *          συγχώνευση πάει μόνο καλύτερα.
+ *   λ    = η τοπικότητα πάνω από την τύχη (graph_locality): τι μέρος των γειτόνων έχει «κοντινό»
+ *          αριθμό, |i - j| <= w, με w = όσοι κόμβοι χωράνε στην L2 (L2 / 24 bytes), μείον όσο θα
+ *          είχε από τύχη ένα τυχαίο γράφημα, (2w + 1) / n. Τέτοιοι γείτονες βρίσκονται ήδη στην
+ *          cache από τις προηγούμενες γραμμές, άρα δεν πιάνουν χώρο. coPapersDBLP: 0,67 - 0,08 = 0,59
+ *          (13 MB «μετρούν» για 5,3)· το ίδιο γράφημα με τυχαία αρίθμηση: 0.
+ * Στις 480 μετρήσεις: μέση απόσταση από τον καλύτερο τρόπο 1,8% (ο κανόνας ως 27/11 το πρωί: 5,6%)·
+ * πιο αργός από τα δύο περάσματα πέρα από τον θόρυβο 1 φορά (+12%, σημείο πάνω στο όριο: σε άλλη
+ * μέτρηση -4%)· ο παλιός 27 φορές, ως +43%. Αφήνει κέρδη (ως -25%) σε γραφήματα με βάρη όπου οι μη
+ * ομοιόμορφες γραμμές είναι λίγες: εκεί ο όρος των μετρητών είναι αυστηρός, αλλά μια πιο «ακριβής»
+ * μέτρηση (μόνο οι μετρητές των μη ομοιόμορφων γραμμών) συγχώνευε και έχανε 9 φορές, ως +23%.
+ *
+ * L2, L3 και NCPU από το λειτουργικό (αν δεν τα ξέρει: 512 KB, 16 MB, 16, το δικό μας μηχάνημα).
+ * Οι σταθερές 0,45 και 0,85 μετρήθηκαν σε αυτό το μηχάνημα. TSNE_FUSE=always|never το επιβάλλει
+ * από έξω, για τις μετρήσεις. */
 
-static inline void prow_symmetrize_search_attract_v(const csr_t *G, int64_t i, const double *cond,
-                                                    const double *unif, double scale, double *P,
-                                                    int nt, const double *Y, double *F,
-                                                    const double *R, int S) {
-  if (S == 3)      prow_symmetrize_search_attract_s(G, i, cond, R + 2, 3, scale, P, nt, R, 3, F);
-  else if (S == 4) prow_symmetrize_search_attract_s(G, i, cond, R + 2, 4, scale, P, nt, R, 4, F);
-  else             prow_symmetrize_search_attract_s(G, i, cond, unif, 1, scale, P, nt, Y, 2, F);
-}
-
-/* Οι εγγραφές για τους κόμβους lo ... hi-1 (κάθε έκδοση μοιράζει τα κομμάτια στα threads). */
-static inline void build_rec(double *R, int S, const double *Y, const double *unif,
-                             int64_t lo, int64_t hi) {
-  for (int64_t j = lo; j < hi; j++) {
-    R[S * j] = Y[2 * j];
-    R[S * j + 1] = Y[2 * j + 1];
-    R[S * j + 2] = unif[j];
-    if (S == 4) R[S * j + 3] = 0.0;
+/* Η τοπικότητα πάνω από την τύχη, από δείγμα: 32 ομάδες των 32 συνεχόμενων γραμμών, ομοιόμορφα
+ * σε όλο το γράφημα (στα 22 γραφήματα της μελέτης: ίδια με την τιμή όλου του γραφήματος).
+ * Κόστος: ~1.000 γραμμές, π.χ. ~57.000 συγκρίσεις στο coPapersDBLP (~0,05 ms). */
+static inline double graph_locality(const csr_t *G, int64_t w) {
+  const int64_t n = G->n, groups = 32, len = 32;
+  if (n <= len) return 0.0;
+  double near = 0, all = 0;
+  for (int64_t s = 0; s < groups; s++) {
+    int64_t first = (n - len) * s / (groups - 1);
+    for (int64_t i = first; i < first + len; i++)
+      for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
+        int64_t d = G->idx[k] - i;
+        near += (d >= -w && d <= w);
+        all++;
+      }
   }
+  double chance = (double)(2 * w + 1) / (double)n;
+  if (all == 0 || chance >= 1.0) return 0.0;
+  double l = near / all - chance;
+  return l > 0 ? l : 0.0;
 }
 
-/* -fuse: ένα πέρασμα ή δύο; (κανόνας (1), 27/11· η μελέτη: results/timings/
- * fuse_study_2026-11-27_findings.txt). Επιστρέφει FUSE_NO (δύο περάσματα), FUSE_YES (ένα
- * πέρασμα, S = 0), ή 3 / 4 (ένα πέρασμα με εγγραφές, prow_symmetrize_attract_v).
- *
- * Ο κανόνας: συγχώνευση αν τα bytes που διαβάζει ο συγχωνευμένος βρόχος σε τυχαίες θέσεις,
- *   W = 24 n                          (unif[j] και Y[j] για κάθε γείτονα j)
- *     + 8 nnz_nu + 8 n p              (μόνο αν υπάρχουν μη ομοιόμορφες γραμμές: το cond τους,
- *                                      και οι μετρητές, ένας πίνακας n ανά thread)
- * χωράνε σε μέρος c(p) της L3: c = 0,45 με 1-3 threads, 0,60 με 4-7, 0,85 με 8 και πάνω.
- * Το W βγαίνει από τον κώδικα (τι διαβάζει ο βρόχος)· τα c από τυχαία γραφήματα, που δεν έχουν
- * καμία τοπικότητα (η χειρότερη περίπτωση για τη συγχώνευση): με λίγα threads ο βρόχος
- * περιορίζεται από τα άλματα στη μνήμη και η συγχώνευση τα στριμώχνει μαζί· με πολλά από το
- * εύρος ζώνης, που η συγχώνευση το εξοικονομεί (ένα πέρασμα λιγότερο πάνω στα idx και P). Σε
- * 280 μετρήσεις (25 γραφήματα, p = 1-15) δεν διάλεξε ποτέ τον πιο αργό τρόπο πέρα από τον
- * θόρυβο· χάνει κέρδη σε γραφήματα με τοπικότητα (coPapersDBLP στα 1-7 threads).
- *
- * nnz_nu: τα μη μηδενικά των μη ομοιόμορφων γραμμών. p: πόσα threads κάνουν τον βρόχο. L3 από
- * το λειτουργικό (αν δεν το ξέρει: 16 MB, το δικό μας μηχάνημα). TSNE_FUSE=never|always|rec24|
- * rec32 το επιβάλλει από έξω, για τις μετρήσεις. Κόστος της κλήσης: μερικά µs, μία φορά.   */
-enum { FUSE_NO = -1, FUSE_YES = 0 };
-static inline int fuse_mode(int64_t n, double nnz_nu, int p) {
+/* nnz_nu: τα μη μηδενικά των μη ομοιόμορφων γραμμών (το μετρά ήδη η symmetrize κάθε έκδοσης)·
+ * p: πόσα threads κάνουν τον βρόχο. */
+static inline int fuse_pays(const csr_t *G, double nnz_nu, int p) {
   const char *f = getenv("TSNE_FUSE");
-  if (f && !strcmp(f, "never"))  return FUSE_NO;
-  if (f && !strcmp(f, "always")) return FUSE_YES;
-  if (f && !strcmp(f, "rec24"))  return 3;
-  if (f && !strcmp(f, "rec32"))  return 4;
-  long l3 = sysconf(_SC_LEVEL3_CACHE_SIZE);
+  if (f && !strcmp(f, "always")) return 1;
+  if (f && !strcmp(f, "never"))  return 0;
+  long l2 = sysconf(_SC_LEVEL2_CACHE_SIZE), l3 = sysconf(_SC_LEVEL3_CACHE_SIZE);
+  long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+  if (l2 <= 0) l2 = 512L << 10;
   if (l3 <= 0) l3 = 16L << 20;
-  double W = 24.0 * (double)n + (nnz_nu > 0 ? 8.0 * nnz_nu + 8.0 * (double)n * p : 0.0);
-  double c = p <= 3 ? 0.45 : p <= 7 ? 0.60 : 0.85;
-  return W <= c * (double)l3 ? FUSE_YES : FUSE_NO;
+  if (ncpu < 2) ncpu = 16;
+  double n = (double)G->n;
+  double W = 24.0 * n + (nnz_nu > 0 ? 8.0 * nnz_nu + 8.0 * n * p : 0.0);
+  double c = 0.45 + 0.40 * (double)(p - 1) / (double)(ncpu - 1);
+  if (c > 0.85) c = 0.85;
+  double limit = c * (double)l3;
+  if (W <= limit) return 1;                 /* χωράει και χωρίς τοπικότητα: χωρίς δείγμα */
+  return W * (1.0 - graph_locality(G, l2 / 24)) <= limit;
 }
 
 /* ---- Φάση 2 -------------------------------------------------------------

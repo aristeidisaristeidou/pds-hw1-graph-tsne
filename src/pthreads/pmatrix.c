@@ -36,8 +36,6 @@ typedef struct {
   const csr_t *G;
   const double *cond, *unif, *Y;
   double scale, *P, *F;
-  const double *R;                   /* -fuse με εγγραφές (S = 3, 4): kernels.h, build_rec */
-  int S;
   int nb;                            /* μόνο οι μετρητές: πόσα μπλοκ */
   const int64_t *first;              /* μόνο οι μετρητές: τα όρια των nb μπλοκ */
   int64_t *cur;                      /* μόνο οι μετρητές: nb x n */
@@ -55,8 +53,7 @@ static void search_attract_chunk(int64_t lo, int64_t hi, int t, void *c) {
   (void)t;
   sym_t *a = c;
   for (int64_t i = lo; i < hi; i++)
-    prow_symmetrize_search_attract_v(a->G, i, a->cond, a->unif, a->scale, a->P, 1, a->Y, a->F,
-                                     a->R, a->S);
+    prow_symmetrize_search_attract(a->G, i, a->cond, a->unif, a->scale, a->P, 1, a->Y, a->F);
 }
 
 /* Μετρητές, σε nb μπλοκ συνεχόμενων γραμμών (με περίπου ίσα μη μηδενικά), σε δύο par_for πάνω
@@ -112,21 +109,12 @@ static void cursors_work_chunk(int64_t lo, int64_t hi, int t, void *c) {
         prow_symmetrize(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1);
     else
       for (int64_t i = a->first[b]; i < a->first[b + 1]; i++)
-        prow_symmetrize_attract_v(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1, a->Y, a->F,
-                                  a->R, a->S);
+        prow_symmetrize_attract(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1, a->Y, a->F);
   }
 }
 
 static int64_t *CUR;
 static size_t CURcap;
-static double *REC;                  /* οι εγγραφές {x, y, unif} της συγχώνευσης */
-static size_t RECcap;
-
-static void rec_chunk(int64_t lo, int64_t hi, int t, void *c) {
-  (void)t;
-  sym_t *a = c;
-  build_rec(REC, a->S, a->Y, a->unif, lo, hi);
-}
 
 /* Για τον κανόνα: πόσες μη ομοιόμορφες γραμμές και πόσοι βαθμοί τους, ανά thread στη θέση
  * του (team_slot), και ο αρχηγός τα προσθέτει. */
@@ -146,7 +134,7 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
                             const double *Y, double *F) {
   team_t *T = team_current();
   int p = team_size(T);
-  sym_t a = {T, G, cond, unif, Y, 1.0 / (2.0 * (double)G->n), P, F, NULL, 0, 0, NULL, NULL};
+  sym_t a = {T, G, cond, unif, Y, 1.0 / (2.0 * (double)G->n), P, F, 0, NULL, NULL};
 
   for (int t = 0; t < p; t++) { team_slot(T, t)[0] = 0; team_slot(T, t)[1] = 0; }
   par_static(T, G->n, count_chunk, &a);
@@ -158,24 +146,10 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
    * με par_for). Τόσα και τα μπλοκ. Χωρίς επικάλυψη: team_reach = p. */
   int nb = team_reach(T);
 
-  /* -fuse: ένα πέρασμα ή δύο, και με ποια μορφή (kernels.h, fuse_mode· βλ. το OpenMP), με p =
-   * όσα threads μπορεί να έχει ο βρόχος. Με δύο περάσματα: εδώ μόνο ο P, η έλξη στο τέλος. */
+  /* -fuse: ένα πέρασμα ή δύο (kernels.h, fuse_pays· βλ. το OpenMP), με p = όσα threads μπορεί να
+   * έχει ο βρόχος. Με δύο περάσματα: εδώ μόνο ο P, η έλξη στο τέλος. */
   double *Fafter = NULL;
-  if (F) {
-    int S = fuse_mode(G->n, degrees, nb);
-    if (S == FUSE_NO) { Fafter = F; a.F = F = NULL; }
-    else if (S > 0) {
-      if ((size_t)S * (size_t)G->n > RECcap) {
-        free(REC);
-        RECcap = (size_t)S * (size_t)G->n;
-        REC = malloc(RECcap * sizeof *REC);
-        if (!REC) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
-      }
-      a.S = S;
-      a.R = REC;
-      par_static(T, G->n, rec_chunk, &a);
-    }
-  }
+  if (F && !fuse_pays(G, degrees, nb)) { Fafter = F; a.F = F = NULL; }
 
   int cursors = rows > 0 && degrees >= CURSOR_MIN_USES * (double)nb * rows;
   const char *how = getenv("TSNE_SYM");
@@ -207,7 +181,7 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   symmetrize_rows(G, cond, unif, P, NULL, NULL);
 }
 
-/* -fuse: ένα πέρασμα ή δύο το αποφασίζει η symmetrize_rows (fuse_mode)· ίδιο αποτέλεσμα. */
+/* -fuse: ένα πέρασμα ή δύο το αποφασίζει η symmetrize_rows (fuse_pays)· ίδιο αποτέλεσμα. */
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr) {
   PROF_PHASE(team_current(), PH_SYM);
