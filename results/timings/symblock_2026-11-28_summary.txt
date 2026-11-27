@@ -1,0 +1,35 @@
+Blocked symmetrize (rule) vs TSNE_SYMBLOCK=never, optimized mode (-fuse; Cilk and Pthreads -fuse -overlap);
+total ms, median of 3 rounds (range); ratio (+ faster beyond noise); sym = symmetrize + attraction (medians)
+== synth1M_w
+   seq      p1  never   2304.5 ( 2215.4- 2329.9)  rule   2306.9 ( 2238.9- 2376.7)  1.00.   sym  607.2 ->  610.4
+   openmp   p4  never    915.6 (  867.6-  925.3)  rule    706.9 (  677.2-  727.5)  0.77+   sym  410.3 ->  219.7
+   openmp   p8  never    674.8 (  654.6-  676.4)  rule    475.4 (  469.2-  487.3)  0.70+   sym  369.4 ->  182.7
+   openmp   p15 never    588.6 (  564.3-  595.1)  rule    373.3 (  371.1-  383.6)  0.63+   sym  377.6 ->  162.6
+   cilk     p4  never    928.7 (  885.8-  933.5)  rule    692.3 (  690.9-  714.1)  0.75+   sym  707.0 ->  484.7
+   cilk     p8  never    616.8 (  614.5-  673.5)  rule    460.4 (  444.1-  465.3)  0.75+   sym  491.8 ->  327.6
+   cilk     p15 never    617.3 (  582.4-  663.2)  rule    379.7 (  376.9-  389.8)  0.62+   sym  524.4 ->  286.7
+   pthreads p4  never    941.7 (  899.6-  988.9)  rule    670.5 (  650.5-  709.6)  0.71+   sym  725.0 ->  469.0
+   pthreads p8  never    695.7 (  658.2-  711.6)  rule    443.7 (  442.2-  476.3)  0.64+   sym  560.6 ->  318.2
+   pthreads p15 never    535.5 (  528.7-  578.9)  rule    338.9 (  332.5-  343.1)  0.63+   sym  447.6 ->  251.8
+== synthF_200k_d32_w
+   seq      p1  never    442.5 (  440.7-  452.7)  rule    472.5 (  465.0-  484.6)  1.07-   sym   85.9 ->  111.6
+   openmp   p4  never    180.6 (  174.8-  197.6)  rule    145.7 (  141.0-  158.7)  0.81+   sym   78.0 ->   46.4
+   openmp   p8  never    135.9 (  135.4-  146.3)  rule    105.0 (  101.7-  108.1)  0.77+   sym   74.7 ->   43.2
+   openmp   p15 never    144.7 (  136.1-  150.9)  rule     83.2 (   81.3-   93.7)  0.58+   sym  100.1 ->   40.2
+   cilk     p4  never    189.2 (  176.6-  190.8)  rule    147.5 (  143.9-  149.2)  0.78+   sym  121.5 ->   80.3
+   cilk     p8  never    128.9 (  126.4-  142.8)  rule    100.3 (   99.8-  108.7)  0.78+   sym   89.8 ->   61.0
+   cilk     p15 never    133.4 (  124.1-  133.7)  rule     89.0 (   82.3-   91.7)  0.67+   sym  103.9 ->   59.2
+   pthreads p4  never    200.9 (  184.3-  204.8)  rule    152.3 (  145.8-  154.8)  0.76+   sym  127.3 ->   82.2
+   pthreads p8  never    137.6 (  131.5-  148.2)  rule    100.0 (   99.8-  101.9)  0.73+   sym   97.8 ->   62.0
+   pthreads p15 never    112.3 (  110.6-  120.8)  rule     81.2 (   79.4-   87.5)  0.72+   sym   84.4 ->   52.8
+== synthF_200k_d16_w
+   seq      p1  never    311.1 (  308.2-  317.4)  rule    323.6 (  321.5-  333.1)  1.04-   sym   43.2 ->   56.5
+   openmp   p4  never    105.3 (  102.2-  105.4)  rule     99.4 (   94.2-  111.0)  0.94.   sym   33.6 ->   24.2
+   openmp   p8  never     79.9 (   79.5-   86.3)  rule     66.2 (   65.0-   70.6)  0.83+   sym   36.9 ->   21.4
+   openmp   p15 never     58.5 (   58.4-   62.6)  rule     52.0 (   50.0-   53.7)  0.89+   sym   28.1 ->   20.6
+   cilk     p4  never    109.3 (  106.5-  116.8)  rule     99.6 (   92.1-  101.6)  0.91+   sym   71.2 ->   57.6
+   cilk     p8  never     78.4 (   71.8-   80.6)  rule     64.2 (   61.3-   66.6)  0.82+   sym   55.7 ->   40.1
+   cilk     p15 never     63.9 (   59.7-   67.3)  rule     50.1 (   48.6-   53.5)  0.78+   sym   46.6 ->   33.2
+   pthreads p4  never    115.3 (   99.6-  118.2)  rule     95.8 (   94.8-   98.4)  0.83+   sym   72.2 ->   56.6
+   pthreads p8  never     74.0 (   69.3-   77.9)  rule     60.7 (   59.3-   62.0)  0.82+   sym   50.9 ->   36.8
+   pthreads p15 never     60.2 (   59.8-   65.0)  rule     44.4 (   43.7-   47.0)  0.74+   sym   44.6 ->   28.6
