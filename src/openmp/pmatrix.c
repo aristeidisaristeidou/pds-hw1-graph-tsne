@@ -131,6 +131,31 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
  *
  * TSNE_SYM=cursors|search το επιβάλλει από έξω, για τις μετρήσεις.
  * Y, F: όπως παραπάνω (NULL: μόνο ο P). */
+/* Με blocking (kernels.h, symblock_*): p μπλοκ πηγών (ένα ανά thread) για το μέτρημα και το
+ * μοίρασμα, οι κάδοι δυναμικά (ένας κάδος κάθε φορά) για την τοποθέτηση. Τα barriers στο τέλος
+ * κάθε omp for χωρίζουν τα βήματα. */
+static symblock_t SB;
+
+static void symmetrize_blocked(const csr_t *G, const double *cond, const double *unif, double *P,
+                               int p, int64_t nnz_nu) {
+  symblock_prepare(&SB, G, symblock_bins(G), p, nnz_nu);
+  const int64_t B = SB.B;
+  const double scale = 1.0 / (2.0 * (double)G->n);
+  #pragma omp parallel num_threads(p)
+  {
+    #pragma omp for schedule(static)
+    for (int64_t b = 0; b < B; b++) symblock_mark_bin(&SB, b);
+    #pragma omp for schedule(static, 1)
+    for (int64_t s = 0; s < p; s++) symblock_count_block(&SB, G, unif, s);
+    #pragma omp single
+    symblock_prefix(&SB);
+    #pragma omp for schedule(static, 1)
+    for (int64_t s = 0; s < p; s++) symblock_scatter_block(&SB, G, unif, cond, s);
+    #pragma omp for schedule(dynamic, 1)
+    for (int64_t b = 0; b < B; b++) symblock_place_bin(&SB, G, cond, unif, scale, P, b);
+  }
+}
+
 static void symmetrize_rows(const csr_t *G, const double *cond, const double *unif, double *P,
                             const double *Y, double *F) {
   rows_schedule(G);
@@ -142,6 +167,14 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
   #pragma omp parallel for schedule(static) reduction(+:rows, degrees)
   for (int64_t i = 0; i < G->n; i++)
     if (unif[i] == 0.0) { rows++; degrees += G->ptr[i + 1] - G->ptr[i]; }
+
+  /* Blocking (kernels.h, symblock_pays), και τότε η έλξη σε χωριστό πέρασμα (εκεί ο κανόνας της
+   * συγχώνευσης λέει όχι σε κάθε p). */
+  if (symblock_pays(G, unif, (double)degrees)) {
+    symmetrize_blocked(G, cond, unif, P, p, degrees);
+    if (F) compute_attraction(G, P, Y, F);
+    return;
+  }
 
   /* -fuse (F != NULL): ένα πέρασμα ή δύο (kernels.h, fuse_pays· degrees = τα μη μηδενικά των μη
    * ομοιόμορφων γραμμών). Με δύο: εδώ μόνο ο P (F = NULL), και η έλξη στο τέλος. */

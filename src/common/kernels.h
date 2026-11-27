@@ -10,6 +10,7 @@
 #include "tsne.h"
 #include <immintrin.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -237,7 +238,9 @@ static inline void prow_symmetrize_search_attract(const csr_t *G, int64_t i, con
 /* Η τοπικότητα πάνω από την τύχη, από δείγμα: 32 ομάδες των 32 συνεχόμενων γραμμών, ομοιόμορφα
  * σε όλο το γράφημα (στα 22 γραφήματα της μελέτης: ίδια με την τιμή όλου του γραφήματος).
  * Κόστος: ~1.000 γραμμές, π.χ. ~57.000 συγκρίσεις στο coPapersDBLP (~0,05 ms). */
-static inline double graph_locality(const csr_t *G, int64_t w) {
+/* only_nu != NULL: μετρούνται μόνο τα στοιχεία (i, j) με μη ομοιόμορφη γραμμή j (only_nu[j] == 0,
+ * δηλαδή το unif): αυτά διαβάζουν τυχαία στον cond (κανόνας του blocking, symblock_pays). */
+static inline double locality_sample(const csr_t *G, int64_t w, const double *only_nu) {
   const int64_t n = G->n, groups = 32, len = 32;
   if (n <= len) return 0.0;
   double near = 0, all = 0;
@@ -245,6 +248,7 @@ static inline double graph_locality(const csr_t *G, int64_t w) {
     int64_t first = (n - len) * s / (groups - 1);
     for (int64_t i = first; i < first + len; i++)
       for (int64_t k = G->ptr[i]; k < G->ptr[i + 1]; k++) {
+        if (only_nu && only_nu[G->idx[k]] != 0.0) continue;
         int64_t d = G->idx[k] - i;
         near += (d >= -w && d <= w);
         all++;
@@ -255,6 +259,8 @@ static inline double graph_locality(const csr_t *G, int64_t w) {
   double l = near / all - chance;
   return l > 0 ? l : 0.0;
 }
+
+static inline double graph_locality(const csr_t *G, int64_t w) { return locality_sample(G, w, NULL); }
 
 /* nnz_nu: τα μη μηδενικά των μη ομοιόμορφων γραμμών (το μετρά ήδη η symmetrize κάθε έκδοσης)·
  * p: πόσα threads κάνουν τον βρόχο. */
@@ -274,6 +280,181 @@ static inline int fuse_pays(const csr_t *G, double nnz_nu, int p) {
   double limit = c * (double)l3;
   if (W <= limit) return 1;                 /* χωράει και χωρίς τοπικότητα: χωρίς δείγμα */
   return W * (1.0 - graph_locality(G, l2 / 24)) <= limit;
+}
+
+/* ---- Συμμετρικοποίηση με blocking (27/11 βράδυ) ---------------------------
+ * Το πρόβλημα: για κάθε στοιχείο (i, j) με τη γραμμή j μη ομοιόμορφη, η συμμετρικοποίηση διαβάζει
+ * το p_{i|j} από τη γραμμή j, σε τυχαίο σημείο του cond (8 nnz bytes). Όταν αυτός δεν χωράει στην
+ * cache και το γράφημα δεν έχει τοπικότητα, κάθε στοιχείο περιμένει τη μνήμη: στο synth1M_w (1 εκατ.
+ * κόμβοι, βάρη, τυχαίο) η φάση επιταχυνόταν μόνο 1,2-1,3x και ήταν το 84% του χρόνου στα 15 threads.
+ *
+ * Propagation blocking (Beamer, Asanovic, Patterson, IPDPS 2017): οι τυχαίες αναγνώσεις γίνονται
+ * σειριακά περάσματα. Οι γραμμές προορισμού χωρίζονται σε B «κάδους» με ίσα μη μηδενικά.
+ *   0. μέτρημα: πόσες τιμές στέλνει κάθε μπλοκ γραμμών-πηγών σε κάθε κάδο (symblock_count_block),
+ *      και prefix sum: η θέση κάθε (μπλοκ, κάδου) (symblock_prefix), όπως στο radix sort·
+ *   1. μοίρασμα (symblock_scatter_block): για κάθε μη ομοιόμορφη γραμμή j με τη σειρά, η τιμή κάθε
+ *      θέσης (j, i), δηλαδή το p_{i|j}, γράφεται στον κάδο της γραμμής i, μαζί με το i·
+ *   2. τοποθέτηση (symblock_place_bin): ένας κάδος (λίγες γραμμές, χωράνε στην L2). Οι τιμές φτάνουν
+ *      σε κάθε γραμμή i με αύξουσα σειρά j (οι πηγές μοιράστηκαν με τη σειρά), δηλαδή με τη σειρά
+ *      των στοιχείων της: ένας μετρητής cur[i] αρκεί. Οι στήλες j με ομοιόμορφη γραμμή δεν
+ *      στέλνουν τίποτα (εκεί το unif[j], όπως σήμερα) και ο μετρητής τις προσπερνά.
+ * Ίδιες πράξεις με την prow_symmetrize, άρα ο P ίδιος bit προς bit. Κανονικές εγγραφές του P (όχι
+ * non-temporal: μέσα σε έναν κάδο γράφονται με τη σειρά των τιμών, όχι των γραμμών).
+ * Πρωτότυπο (../prototypes/symblock.c, 27/11): synth1M_w στα 15 threads 336 -> 133 ms.
+ *
+ * Πότε (symblock_pays): όταν οι τιμές που θα διαβάζονταν τυχαία δεν χωράνε στην L3:
+ *     8 nnz_nu (1 - λ_nu) > L3,
+ * nnz_nu = τα μη μηδενικά των μη ομοιόμορφων γραμμών, λ_nu = η τοπικότητα (locality_sample) μόνο στα
+ * στοιχεία με μη ομοιόμορφη στήλη. Αλλιώς χάνει (περισσότερα bytes): k49 1,1-2,8x, γραφήματα χωρίς
+ * βάρη 1,2-3,3x, synthC5h (βαριά περιοχή με τοπικότητα: λ = 0,60 σε όλα, 0,85 στα μη ομοιόμορφα)
+ * 1,2-1,4x. Ελέγχθηκε και σε 3 γραφήματα έξω από αυτά που τον έβγαλαν (synthF 200k με βαθμό 32: ναι,
+ * 0,40-0,94· synthF βαθμός 8 και synthC1h: όχι, σωστά)· μία αστοχία: synthF βαθμός 16 στο 1 thread
+ * +5% (../prototypes/symblock_rule_2026-11-27.txt). Στα τρία δοσμένα γραφήματα: όχι.
+ * Κάδοι (symblock_bins): B = 32 nnz / L2, ώστε τα δεδομένα ενός κάδου (P, cond, idx και οι τιμές
+ * που φτάνουν, ~32 bytes ανά στοιχείο) να είναι όσο η L2· μέσα στον θόρυβο από τον καλύτερο B σε
+ * 4 γραφήματα. TSNE_SYMBLOCK=always|never για μετρήσεις και ελέγχους. */
+static inline int symblock_pays(const csr_t *G, const double *unif, double nnz_nu) {
+  const char *f = getenv("TSNE_SYMBLOCK");
+  if (f && !strcmp(f, "always")) return 1;
+  if (f && !strcmp(f, "never"))  return 0;
+  if (nnz_nu <= 0) return 0;
+  long l2 = sysconf(_SC_LEVEL2_CACHE_SIZE), l3 = sysconf(_SC_LEVEL3_CACHE_SIZE);
+  if (l2 <= 0) l2 = 512L << 10;
+  if (l3 <= 0) l3 = 16L << 20;
+  return 8.0 * nnz_nu * (1.0 - locality_sample(G, l2 / 24, unif)) > (double)l3;
+}
+
+static inline int symblock_bins(const csr_t *G) {
+  long l2 = sysconf(_SC_LEVEL2_CACHE_SIZE);
+  if (l2 <= 0) l2 = 512L << 10;
+  int64_t B = (32 * G->nnz + l2 - 1) / l2;
+  return B < 1 ? 1 : B > 65535 ? 65535 : (int)B;     /* bin_of είναι 16-bit */
+}
+
+/* Η πρώτη γραμμή i με ptr[i] >= pos (δυαδική αναζήτηση· το ptr μόνο αυξάνει). */
+static inline int64_t csr_first_row_at(const csr_t *G, int64_t pos) {
+  int64_t lo = 0, hi = G->n;
+  while (lo < hi) {
+    int64_t mid = lo + (hi - lo) / 2;
+    if (G->ptr[mid] < pos) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+typedef struct {
+  int B, nb;            /* κάδοι, μπλοκ γραμμών-πηγών                                       */
+  int64_t *bstart;      /* B + 1: οι γραμμές του κάδου b είναι bstart[b] .. bstart[b+1]-1    */
+  uint16_t *bin_of;     /* n: ο κάδος κάθε γραμμής                                          */
+  int64_t *first;       /* nb + 1: τα μπλοκ γραμμών-πηγών (ίσα μη μηδενικά)                   */
+  int64_t *off;         /* nb x B: πλήθη, μετά από το prefix οι θέσεις εγγραφής               */
+  int64_t *istart;      /* B + 1: οι τιμές του κάδου b είναι istart[b] .. istart[b+1]-1      */
+  int32_t *dst;         /* οι τιμές: η γραμμή προορισμού i                                   */
+  double *val;          /*           και το p_{i|j}                                          */
+  int64_t *cur;         /* n: ο μετρητής κάθε γραμμής στην τοποθέτηση                        */
+  size_t cap[8];        /* πόσα στοιχεία χωράει κάθε πίνακας (με τη σειρά της prepare)       */
+} symblock_t;
+
+/* Ο πίνακας p με χώρο για need στοιχεία· νέος μόνο αν ο παλιός είναι μικρός (τα περιεχόμενα
+ * δεν χρειάζονται: ξαναγράφονται σε κάθε εκτέλεση). */
+static inline void *symblock_grow(void *p, size_t *cap, size_t need, size_t size) {
+  if (need <= *cap) return p;
+  free(p);
+  p = malloc(need * size);
+  if (!p) { fprintf(stderr, "symmetrize (blocking): out of memory\n"); exit(1); }
+  *cap = need;
+  return p;
+}
+
+/* Οι πίνακες (κρατιούνται από εκτέλεση σε εκτέλεση, όπως οι μετρητές) και τα όρια κάδων / μπλοκ. */
+static inline void symblock_prepare(symblock_t *S, const csr_t *G, int B, int nb, int64_t nnz_nu) {
+  size_t n = (size_t)G->n, items = nnz_nu > 0 ? (size_t)nnz_nu : 1;
+  S->bin_of = symblock_grow(S->bin_of, &S->cap[0], n, sizeof *S->bin_of);
+  S->cur    = symblock_grow(S->cur,    &S->cap[1], n, sizeof *S->cur);
+  S->bstart = symblock_grow(S->bstart, &S->cap[2], (size_t)B + 1, sizeof *S->bstart);
+  S->istart = symblock_grow(S->istart, &S->cap[3], (size_t)B + 1, sizeof *S->istart);
+  S->first  = symblock_grow(S->first,  &S->cap[4], (size_t)nb + 1, sizeof *S->first);
+  S->off    = symblock_grow(S->off,    &S->cap[5], (size_t)nb * B, sizeof *S->off);
+  S->dst    = symblock_grow(S->dst,    &S->cap[6], items, sizeof *S->dst);
+  S->val    = symblock_grow(S->val,    &S->cap[7], items, sizeof *S->val);
+  S->B = B;
+  S->nb = nb;
+  S->bstart[0] = 0;
+  for (int b = 1; b < B; b++) S->bstart[b] = csr_first_row_at(G, G->nnz * b / B);
+  S->bstart[B] = G->n;
+  S->first[0] = 0;
+  for (int s = 1; s < nb; s++) S->first[s] = csr_first_row_at(G, G->nnz * s / nb);
+  S->first[nb] = G->n;
+}
+
+/* Ο κάδος κάθε γραμμής του κάδου b (ανεξάρτητοι κάδοι: παράλληλα). */
+static inline void symblock_mark_bin(symblock_t *S, int64_t b) {
+  for (int64_t r = S->bstart[b]; r < S->bstart[b + 1]; r++) S->bin_of[r] = (uint16_t)b;
+}
+
+/* 0. Πόσες τιμές στέλνει το μπλοκ πηγών s σε κάθε κάδο (η γραμμή off[s] είναι μόνο του s). */
+static inline void symblock_count_block(symblock_t *S, const csr_t *G, const double *unif, int64_t s) {
+  int64_t *c = S->off + (size_t)s * S->B;
+  memset(c, 0, (size_t)S->B * sizeof *c);
+  for (int64_t j = S->first[s]; j < S->first[s + 1]; j++) {
+    if (unif[j] != 0.0) continue;                /* ομοιόμορφη: δεν στέλνει (εκεί το unif[j]) */
+    for (int64_t q = G->ptr[j]; q < G->ptr[j + 1]; q++) c[S->bin_of[G->idx[q]]]++;
+  }
+}
+
+/* Prefix sum, κάδος πρώτα και μετά μπλοκ: οι τιμές κάθε κάδου συνεχόμενες, με αύξουσα j (τα μπλοκ
+ * είναι διαδοχικά κομμάτια των γραμμών). Σειριακό: B x nb αριθμοί (~1.200 x 16 στο synth1M_w). */
+static inline void symblock_prefix(symblock_t *S) {
+  int64_t pos = 0;
+  for (int b = 0; b < S->B; b++) {
+    S->istart[b] = pos;
+    for (int s = 0; s < S->nb; s++) {
+      int64_t t = S->off[(size_t)s * S->B + b];
+      S->off[(size_t)s * S->B + b] = pos;
+      pos += t;
+    }
+  }
+  S->istart[S->B] = pos;
+}
+
+/* 1. Το μπλοκ πηγών s μοιράζει τις τιμές του στους κάδους (στις θέσεις που του έδωσε το prefix). */
+static inline void symblock_scatter_block(symblock_t *S, const csr_t *G, const double *unif,
+                                          const double *cond, int64_t s) {
+  int64_t *o = S->off + (size_t)s * S->B;
+  for (int64_t j = S->first[s]; j < S->first[s + 1]; j++) {
+    if (unif[j] != 0.0) continue;
+    for (int64_t q = G->ptr[j]; q < G->ptr[j + 1]; q++) {
+      int32_t i = G->idx[q];
+      int64_t t = o[S->bin_of[i]]++;
+      S->dst[t] = i;
+      S->val[t] = cond[q];                       /* το p_{i|j}: η θέση (j, i) της γραμμής j */
+    }
+  }
+}
+
+/* 2. Ο κάδος b: γράφει τον P των γραμμών του. Για κάθε τιμή που ήρθε στη γραμμή i: πρώτα οι
+ * στήλες της i με ομοιόμορφη γραμμή (unif[j]) ως την επόμενη μη ομοιόμορφη, και εκεί η τιμή· στο
+ * τέλος ό,τι έμεινε σε κάθε γραμμή (μόνο στήλες με ομοιόμορφη γραμμή). */
+static inline void symblock_place_bin(symblock_t *S, const csr_t *G, const double *cond,
+                                      const double *unif, double scale, double *P, int64_t b) {
+  for (int64_t r = S->bstart[b]; r < S->bstart[b + 1]; r++) S->cur[r] = G->ptr[r];
+  for (int64_t t = S->istart[b]; t < S->istart[b + 1]; t++) {
+    int32_t i = S->dst[t];
+    double pi = unif[i];
+    int64_t q = S->cur[i];
+    int32_t j;
+    while (unif[j = G->idx[q]] != 0.0) {
+      P[q] = ((pi != 0.0 ? pi : cond[q]) + unif[j]) * scale;
+      q++;
+    }
+    P[q] = ((pi != 0.0 ? pi : cond[q]) + S->val[t]) * scale;
+    S->cur[i] = q + 1;
+  }
+  for (int64_t r = S->bstart[b]; r < S->bstart[b + 1]; r++) {
+    double pi = unif[r];
+    for (int64_t q = S->cur[r]; q < G->ptr[r + 1]; q++)
+      P[q] = ((pi != 0.0 ? pi : cond[q]) + unif[G->idx[q]]) * scale;
+  }
 }
 
 /* ---- Φάση 2 -------------------------------------------------------------

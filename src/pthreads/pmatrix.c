@@ -130,6 +130,44 @@ static void count_chunk(int64_t lo, int64_t hi, int t, void *c) {
 
 #define CURSOR_MIN_USES 2   /* μετρητές αν 2p <= μέσος βαθμός των μη ομοιόμορφων γραμμών */
 
+/* Με blocking (kernels.h, symblock_*): nb μπλοκ πηγών για το μέτρημα και το μοίρασμα, οι κάδοι
+ * ένας ένας για την τοποθέτηση, με par_for (στην επικάλυψη παίρνουν δουλειά και οι βοηθοί). Το
+ * τέλος κάθε par_for χωρίζει τα βήματα. Κανονικές εγγραφές του P: χωρίς sfence. */
+static symblock_t SB;
+
+typedef struct { const csr_t *G; const double *cond, *unif; double scale, *P; } sb_t;
+
+static void sb_mark(int64_t lo, int64_t hi, int t, void *c) {
+  (void)t; (void)c;
+  for (int64_t b = lo; b < hi; b++) symblock_mark_bin(&SB, b);
+}
+static void sb_count(int64_t lo, int64_t hi, int t, void *c) {
+  (void)t;
+  sb_t *a = c;
+  for (int64_t s = lo; s < hi; s++) symblock_count_block(&SB, a->G, a->unif, s);
+}
+static void sb_scatter(int64_t lo, int64_t hi, int t, void *c) {
+  (void)t;
+  sb_t *a = c;
+  for (int64_t s = lo; s < hi; s++) symblock_scatter_block(&SB, a->G, a->unif, a->cond, s);
+}
+static void sb_place(int64_t lo, int64_t hi, int t, void *c) {
+  (void)t;
+  sb_t *a = c;
+  for (int64_t b = lo; b < hi; b++) symblock_place_bin(&SB, a->G, a->cond, a->unif, a->scale, a->P, b);
+}
+
+static void symmetrize_blocked(team_t *T, const csr_t *G, const double *cond, const double *unif,
+                               double *P, int nb, int64_t nnz_nu) {
+  symblock_prepare(&SB, G, symblock_bins(G), nb, nnz_nu);
+  sb_t a = {G, cond, unif, 1.0 / (2.0 * (double)G->n), P};
+  par_for(T, SB.B, 16, sb_mark, &a, 0);
+  par_for(T, nb, 1, sb_count, &a, 0);
+  symblock_prefix(&SB);
+  par_for(T, nb, 1, sb_scatter, &a, 0);
+  par_for(T, SB.B, 1, sb_place, &a, 0);
+}
+
 static void symmetrize_rows(const csr_t *G, const double *cond, const double *unif, double *P,
                             const double *Y, double *F) {
   team_t *T = team_current();
@@ -145,6 +183,13 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
    * άλλος κλάδος τελείωσε, και τα δικά του threads, που βοηθούν (και στους μετρητές, αφού γίνονται
    * με par_for). Τόσα και τα μπλοκ. Χωρίς επικάλυψη: team_reach = p. */
   int nb = team_reach(T);
+
+  /* Blocking (kernels.h, symblock_pays), και τότε η έλξη σε χωριστό πέρασμα (βλ. το OpenMP). */
+  if (symblock_pays(G, unif, degrees)) {
+    symmetrize_blocked(T, G, cond, unif, P, nb, (int64_t)degrees);
+    if (F) compute_attraction(G, P, Y, F);
+    return;
+  }
 
   /* -fuse: ένα πέρασμα ή δύο (kernels.h, fuse_pays· βλ. το OpenMP), με p = όσα threads μπορεί να
    * έχει ο βρόχος. Με δύο περάσματα: εδώ μόνο ο P, η έλξη στο τέλος. */

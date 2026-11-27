@@ -141,6 +141,39 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
  * Εδώ p = ο αριθμός των workers. TSNE_SYM=cursors|search το επιβάλλει. */
 #define CURSOR_MIN_USES 2
 
+/* Με blocking (kernels.h, symblock_*): p μπλοκ πηγών για το μέτρημα και το μοίρασμα, οι κάδοι ένας
+ * ένας για την τοποθέτηση· όλα μέσω της capped_for (με -overlap: το πολύ kA workers, όλοι όταν
+ * τελειώσει ο κλάδος του δέντρου). Δύο διαδοχικοί βρόχοι: ο δεύτερος αρχίζει όταν τελειώσει όλος
+ * ο πρώτος. */
+static symblock_t SB;
+
+typedef struct { const csr_t *G; const double *cond, *unif; double scale, *P; } sb_t;
+
+static void sb_mark(int64_t b, void *ctx) { (void)ctx; symblock_mark_bin(&SB, b); }
+static void sb_count(int64_t s, void *ctx) {
+  sb_t *a = ctx;
+  symblock_count_block(&SB, a->G, a->unif, s);
+}
+static void sb_scatter(int64_t s, void *ctx) {
+  sb_t *a = ctx;
+  symblock_scatter_block(&SB, a->G, a->unif, a->cond, s);
+}
+static void sb_place(int64_t b, void *ctx) {
+  sb_t *a = ctx;
+  symblock_place_bin(&SB, a->G, a->cond, a->unif, a->scale, a->P, b);
+}
+
+static void symmetrize_blocked(const csr_t *G, const double *cond, const double *unif, double *P,
+                               int p, int64_t nnz_nu) {
+  symblock_prepare(&SB, G, symblock_bins(G), p, nnz_nu);
+  sb_t a = {G, cond, unif, 1.0 / (2.0 * (double)G->n), P};
+  capped_for(SB.B, sb_mark, &a);
+  capped_for(p, sb_count, &a);
+  symblock_prefix(&SB);
+  capped_for(p, sb_scatter, &a);
+  capped_for(SB.B, sb_place, &a);
+}
+
 static void symmetrize_rows(const csr_t *G, const double *cond, const double *unif, double *P,
                             const double *Y, double *F) {
   double scale = 1.0 / (2.0 * (double)G->n);
@@ -151,6 +184,13 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
   int64_t rows = 0, degrees = 0;
   for (int64_t i = 0; i < G->n; i++)
     if (unif[i] == 0.0) { rows++; degrees += G->ptr[i + 1] - G->ptr[i]; }
+
+  /* Blocking (kernels.h, symblock_pays), και τότε η έλξη σε χωριστό πέρασμα (βλ. το OpenMP). */
+  if (symblock_pays(G, unif, (double)degrees)) {
+    symmetrize_blocked(G, cond, unif, P, p, degrees);
+    if (F) compute_attraction(G, P, Y, F);
+    return;
+  }
 
   /* -fuse: ένα πέρασμα ή δύο (kernels.h, fuse_pays· βλ. το OpenMP). */
   double *Fafter = NULL;
