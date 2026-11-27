@@ -94,9 +94,22 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
    base + opt, p = 1–32, 8 γύροι στα 14–16): **τα δεδομένα του report** (`threads_2026-11-28*`).
 2. `VERSION=pthreads DAY=2026-11-28_pthreads scripts/sweep_ablation.sh 8` και `VERSION=cilk DAY=2026-11-28_cilk
    scripts/sweep_ablation.sh 8`: «τι δίνει η καθεμία» (base / fuse / overlap / opt στα 8, 15, 16).
-3. Σύνοψη (`summarize_threads.py --csv`), γραφήματα (`plot_threads.py`, `plot_renumber.py` από το
-   `threads_2026-11-28_summary.csv`), commit. Τα παλιά (27b, 27c) μένουν ως ιστορικό.
-Πριν: καπάκι ανοιχτό, οθόνη «Never», `scripts/envcheck.sh`.
+3. **Πίνακας συμφωνίας ξανά** (ζήτησε ο χρήστης, 28/11 ~00:30): `scripts/make_outputs.sh` + `python3
+   scripts/agreement.py --csv results/outputs/agreement_2026-11-28.csv > results/outputs/agreement_2026-11-28.txt`
+   (αρχίζει μόνο του μετά το 2· τα .bin δεν μπαίνουν στο git, απόφαση Γ).
+4. Σύνοψη (`python3 scripts/summarize_threads.py results/timings/threads_2026-11-28.csv --csv
+   results/timings/threads_2026-11-28_summary.csv > ..._summary.txt`· το ίδιο για τα δύο `ablation_2026-11-28_*`),
+   γραφήματα (`python3 scripts/plot_threads.py results/timings/threads_2026-11-28_summary.csv figures`, και με
+   `PLOT_LANG=el`· `python3 scripts/plot_renumber.py results/timings/threads_2026-11-28_summary.csv figures`),
+   έλεγχος του agreement (beta / F_attr ίδια bit στον ίδιο compiler, F_rep / Z ≤ ~1e-13), commit. Τα παλιά
+   (27b, 27c, agreement_2026-11-27) μένουν ως ιστορικό. Μετά: περίληψη για τον χρήστη εδώ (τελικά νούμερα).
+Ξεκίνησαν 28/11 00:18 (1+2 μαζί, μετά 3 αυτόματα). **Πρόοδος / τέλος:** `results/timings/threads_2026-11-28.log`
+(«round 8: coPapersDBLP done»· σύνολο 8 γύροι στα δοσμένα, 3 στα συνθετικά), `ablation_2026-11-28_{pthreads,cilk}.log`,
+`results/outputs/agreement_2026-11-28.txt`. Αν κάτι κόπηκε (π.χ. ύπνος): `START=<γύρος>` στο `sweep_threads.sh`.
+Πριν: καπάκι ανοιχτό, οθόνη «Never», `scripts/envcheck.sh`. Windows Update σε παύση ως 1/12 (ο χρήστης).
+
+**Μετά τις μετρήσεις (Σάββατο 28/11):** report 4 σελίδων (αγγλικά), 5 slides (αγγλικά), README «Πώς φτιάχτηκε»,
+απόφαση Γ (ποια .bin στο repo), push μόνο όταν το πει ο χρήστης. Ο χρήστης είπε ότι μία μέρα (Σάββατο) αρκεί.
 
 **Έγινε 27/11 βράδυ – 28/11 ~01:20 (όλα με μέτρηση, εγκεκριμένα σημείο προς σημείο):**
 - **Tiling στο ακριβές** (`da62da0`· βλ. «Έγινε: tiling» παρακάτω).
