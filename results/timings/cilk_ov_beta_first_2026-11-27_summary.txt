@@ -1,0 +1,22 @@
+Cilk -fuse -overlap, overlap forced at every p (TSNE_OVERLAP=always): old (beta inside branch A, commit cca3a48's
+parent build) vs new (beta first); total ms, median of 4 rounds; ratio to -fuse (+/- beyond noise); rounds new < old
+k49_norm_10NN p4  fuse    15.62 | old    15.40 0.99. | new    15.12 0.97. | new<old 4/4
+k49_norm_10NN p6  fuse    11.88 | old    12.64 1.06. | new    12.09 1.02. | new<old 3/4
+k49_norm_10NN p8  fuse     9.54 | old    10.83 1.14. | new     9.46 0.99. | new<old 4/4
+k49_norm_10NN p15 fuse     8.70 | old     8.28 0.95. | new     8.09 0.93. | new<old 3/4
+k49_norm_10NN p32 fuse    25.77 | old    17.97 0.70. | new    17.22 0.67. | new<old 3/4
+com-Amazon    p6  fuse    54.54 | old    58.46 1.07. | new    57.74 1.06. | new<old 2/4
+com-Amazon    p8  fuse    49.24 | old    51.04 1.04. | new    49.80 1.01. | new<old 3/4
+com-Amazon    p15 fuse    37.38 | old    38.34 1.03. | new    37.98 1.02. | new<old 1/4
+coPapersDBLP  p4  fuse   160.42 | old   146.58 0.91. | new   151.22 0.94+ | new<old 2/4
+coPapersDBLP  p8  fuse   104.57 | old   102.45 0.98. | new   101.65 0.97. | new<old 2/4
+coPapersDBLP  p15 fuse    91.46 | old    81.60 0.89. | new    83.85 0.92+ | new<old 2/4
+synth1M_w     p2  fuse  1404.50 | old  1540.87 1.10. | new  1308.47 0.93+ | new<old 4/4
+synth1M_w     p8  fuse   672.80 | old   655.22 0.97. | new   612.58 0.91. | new<old 3/4
+synth1M_w     p15 fuse   594.35 | old   590.76 0.99. | new   575.50 0.97. | new<old 3/4
+synth1M_u     p8  fuse   185.30 | old   175.96 0.95. | new   173.10 0.93+ | new<old 3/4
+synthC1h      p8  fuse    97.18 | old    91.62 0.94+ | new    93.16 0.96. | new<old 0/4
+synthC1h      p15 fuse    79.41 | old    68.15 0.86+ | new    70.24 0.88. | new<old 0/4
+
+  old: mean distance from the better of the two 3.7%, worst 17.8%
+  new: mean distance from the better of the two 0.6%, worst 3.2%

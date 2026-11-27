@@ -1,8 +1,13 @@
 /* overlap.c (OpenCilk) -- επικάλυψη των δύο ανεξάρτητων κλάδων (επιλογή -overlap), όπως στα
  * Pthreads (src/pthreads/overlap.c, όπου εξηγείται γιατί αξίζει):
  *
- *   κλάδος A: β και p_{j|i} -> συμμετρικοποίηση -> έλξη   (ή συμμ. + έλξη μαζί, με -fuse)
+ *   πρώτα, με όλους τους workers: β και p_{j|i}
+ *   κλάδος A: συμμετρικοποίηση -> έλξη   (ή συμμ. + έλξη μαζί, με -fuse)
  *   κλάδος R: κατασκευή δέντρου -> κέντρα -> walk
+ *
+ * Το β πριν από τη διάσπαση (27/11 βράδυ, όπως στα Pthreads, όπου εξηγείται): είναι υπολογισμός και
+ * κλιμακώνει, οπότε δίπλα στον R δεν είχε τι να κερδίσει· ο R πρέπει να συναντά τη συμμετρικοποίηση
+ * και την έλξη, που περιμένουν τη μνήμη.
  *
  * Στο Cilk: cilk_spawn του R, και ο A στη «συνέχεια» (την κλέβει άλλος worker). Μόνο αυτό
  * δεν αρκεί (πρωτότυπο 26/11, ../prototypes/overlap_2026-11-26.txt: coPapersDBLP 120 -> 119 ms):
@@ -49,9 +54,6 @@ typedef struct {
 
 static void branch_rows(ov_t *a) {
   double t0 = now();
-  compute_conditional(a->G, a->u, a->beta, a->cond, a->unif);
-  a->t[0] = now() - t0;
-  t0 = now();
   if (a->fuse) {
     symmetrize_attract(a->G, a->cond, a->unif, a->P, a->Y, a->Fattr);
     a->t[1] = now() - t0;
@@ -122,6 +124,10 @@ void overlap_run(const csr_t *G, double u, double *beta, double *cond, double *u
                  double *Frep, double *Z, int fuse, double *t) {
   ov_t a = {G, u, beta, cond, unif, P, Y, Fattr, at, m, D, fuse, theta, Frep, Z, t};
   int p = (int)__cilkrts_get_nworkers();
+  /* Το β πρώτο, με όλους τους workers (OV_CAP = 0 εδώ: κανονικό cilk_for)· βλ. την αρχή. */
+  double t0 = now();
+  compute_conditional(G, u, beta, cond, unif);
+  t[0] = now() - t0;
   const char *e = getenv("TSNE_OVERLAP");
   int always = e && !strcmp(e, "always");
   if (p < 2 || (p <= physical_cores() && !always)) {   /* ο ένας κλάδος μετά τον άλλο */
