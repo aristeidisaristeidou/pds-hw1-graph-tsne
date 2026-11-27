@@ -186,7 +186,7 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
     if (unif[i] == 0.0) { rows++; degrees += G->ptr[i + 1] - G->ptr[i]; }
 
   /* Blocking (kernels.h, symblock_pays), και τότε η έλξη σε χωριστό πέρασμα (βλ. το OpenMP). */
-  if (symblock_pays(G, unif, (double)degrees)) {
+  if (symblock_pays(G, unif, (double)degrees, (double)rows, p)) {
     symmetrize_blocked(G, cond, unif, P, p, degrees);
     if (F) compute_attraction(G, P, Y, F);
     return;

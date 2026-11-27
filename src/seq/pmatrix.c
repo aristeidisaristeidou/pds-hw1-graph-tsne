@@ -16,11 +16,12 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
  * γραμμή i συναντά τον j. Οι γραμμές ΠΡΕΠΕΙ να γίνουν με αύξουσα σειρά (η
  * εξήγηση είναι στην prow_symmetrize). Η εναλλακτική, δυαδική αναζήτηση για κάθε
  * στοιχείο, ήταν περίπου 10 φορές πιο αργή. */
-/* Τα μη μηδενικά των μη ομοιόμορφων γραμμών (για τους κανόνες του kernels.h). */
-static double nonuniform_nnz(const csr_t *G, const double *unif) {
-  double nnz_nu = 0;
+/* Τα μη μηδενικά και το πλήθος των μη ομοιόμορφων γραμμών (για τους κανόνες του kernels.h). */
+static double nonuniform_nnz(const csr_t *G, const double *unif, double *rows_nu) {
+  double nnz_nu = 0, rows = 0;
   for (int64_t i = 0; i < G->n; i++)
-    if (unif[i] == 0.0) nnz_nu += (double)(G->ptr[i + 1] - G->ptr[i]);
+    if (unif[i] == 0.0) { nnz_nu += (double)(G->ptr[i + 1] - G->ptr[i]); rows++; }
+  *rows_nu = rows;
   return nnz_nu;
 }
 
@@ -40,8 +41,8 @@ static void symmetrize_blocked(const csr_t *G, const double *cond, const double 
 }
 
 void symmetrize(const csr_t *G, const double *cond, const double *unif, double *P) {
-  double nnz_nu = nonuniform_nnz(G, unif);
-  if (symblock_pays(G, unif, nnz_nu)) { symmetrize_blocked(G, cond, unif, P, nnz_nu); return; }
+  double rows_nu, nnz_nu = nonuniform_nnz(G, unif, &rows_nu);
+  if (symblock_pays(G, unif, nnz_nu, rows_nu, 1)) { symmetrize_blocked(G, cond, unif, P, nnz_nu); return; }
   int64_t *cursor = malloc((size_t)G->n * sizeof *cursor);
   if (!cursor) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
   /* Οι αρχικές θέσεις είναι ακριβώς οι αρχές των γραμμών, δηλαδή το ptr. Το
@@ -60,10 +61,10 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
 
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr) {
-  double nnz_nu = nonuniform_nnz(G, unif);
+  double rows_nu, nnz_nu = nonuniform_nnz(G, unif, &rows_nu);
   /* Με blocking η έλξη σε χωριστό πέρασμα (όπου ο κανόνας του blocking λέει ναι, ο κανόνας της
    * συγχώνευσης λέει όχι σε κάθε p: ../prototypes/symblock_rule_2026-11-27.txt). */
-  if (symblock_pays(G, unif, nnz_nu) || !fuse_pays(G, nnz_nu, 1)) {
+  if (symblock_pays(G, unif, nnz_nu, rows_nu, 1) || !fuse_pays(G, nnz_nu, 1)) {
     symmetrize(G, cond, unif, P);
     compute_attraction(G, P, Y, Fattr);
     return;

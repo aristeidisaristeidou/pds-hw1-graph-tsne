@@ -170,7 +170,7 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
 
   /* Blocking (kernels.h, symblock_pays), και τότε η έλξη σε χωριστό πέρασμα (εκεί ο κανόνας της
    * συγχώνευσης λέει όχι σε κάθε p). */
-  if (symblock_pays(G, unif, (double)degrees)) {
+  if (symblock_pays(G, unif, (double)degrees, (double)rows, p)) {
     symmetrize_blocked(G, cond, unif, P, p, degrees);
     if (F) compute_attraction(G, P, Y, F);
     return;

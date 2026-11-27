@@ -1,0 +1,13 @@
+Refined rule (+ p*64*rows_nu > L3) vs TSNE_SYMBLOCK=never, at 1 (seq) and 2 threads; total ms, median of 3 (range)
+synth1M_w          seq      p1  never   2251.1 ( 2208.0- 2325.2)  rule   2257.4 ( 2238.2- 2328.0)  1.00.  sym  551.7 ->  572.4
+synth1M_w          openmp   p2  never   1350.2 ( 1343.1- 1381.3)  rule   1234.3 ( 1185.2- 1248.3)  0.91+  sym  477.1 ->  306.2
+synth1M_w          cilk     p2  never   1339.9 ( 1323.4- 1419.1)  rule   1238.6 ( 1236.8- 1252.6)  0.92+  sym  840.5 ->  650.9
+synth1M_w          pthreads p2  never   1284.3 ( 1258.1- 1301.7)  rule   1175.9 ( 1148.6- 1205.2)  0.92+  sym  744.8 ->  589.5
+synthF_200k_d32_w  seq      p1  never    432.0 (  429.0-  467.8)  rule    435.6 (  434.5-  446.1)  1.01.  sym   79.7 ->   82.6
+synthF_200k_d32_w  openmp   p2  never    263.8 (  254.6-  284.9)  rule    254.8 (  254.3-  258.0)  0.97.  sym   81.6 ->   68.7
+synthF_200k_d32_w  cilk     p2  never    274.1 (  254.9-  282.2)  rule    247.7 (  244.9-  248.0)  0.90+  sym  145.0 ->  114.5
+synthF_200k_d32_w  pthreads p2  never    259.9 (  242.2-  284.4)  rule    251.6 (  242.9-  251.6)  0.97.  sym  127.8 ->  125.2
+synthF_200k_d16_w  seq      p1  never    312.3 (  312.0-  317.7)  rule    308.5 (  306.4-  317.5)  0.99.  sym   44.3 ->   43.6
+synthF_200k_d16_w  openmp   p2  never    174.9 (  174.0-  179.8)  rule    171.4 (  170.6-  172.9)  0.98+  sym   37.5 ->   33.6
+synthF_200k_d16_w  cilk     p2  never    183.0 (  178.9-  204.4)  rule    171.8 (  171.7-  173.1)  0.94+  sym   70.9 ->   58.9
+synthF_200k_d16_w  pthreads p2  never    172.3 (  168.9-  172.6)  rule    171.9 (  168.9-  184.4)  1.00.  sym   66.9 ->   64.2

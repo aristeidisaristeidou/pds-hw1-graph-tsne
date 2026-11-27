@@ -1,0 +1,11 @@
+env 00:09:54 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:11:23 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:11:42 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:11:56 load=1% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:13:23 load=32% power=best ac=1 vmmemWSL=13 state=awake NOT-OK
+env 00:13:54 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:14:13 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:14:27 load=12% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:15:53 load=21% power=best ac=1 vmmemWSL=13 state=awake NOT-OK
+env 00:16:24 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+env 00:16:44 load=2% power=best ac=1 vmmemWSL=13 state=awake OK

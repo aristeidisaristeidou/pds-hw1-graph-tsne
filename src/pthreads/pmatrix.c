@@ -185,7 +185,7 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
   int nb = team_reach(T);
 
   /* Blocking (kernels.h, symblock_pays), και τότε η έλξη σε χωριστό πέρασμα (βλ. το OpenMP). */
-  if (symblock_pays(G, unif, degrees)) {
+  if (symblock_pays(G, unif, degrees, rows, nb)) {
     symmetrize_blocked(T, G, cond, unif, P, nb, (int64_t)degrees);
     if (F) compute_attraction(G, P, Y, F);
     return;

@@ -312,8 +312,17 @@ static inline int fuse_pays(const csr_t *G, double nnz_nu, int p) {
  * +5% (../prototypes/symblock_rule_2026-11-27.txt). Στα τρία δοσμένα γραφήματα: όχι.
  * Κάδοι (symblock_bins): B = 32 nnz / L2, ώστε τα δεδομένα ενός κάδου (P, cond, idx και οι τιμές
  * που φτάνουν, ~32 bytes ανά στοιχείο) να είναι όσο η L2· μέσα στον θόρυβο από τον καλύτερο B σε
- * 4 γραφήματα. TSNE_SYMBLOCK=always|never για μετρήσεις και ελέγχους. */
-static inline int symblock_pays(const csr_t *G, const double *unif, double nnz_nu) {
+ * 4 γραφήματα. TSNE_SYMBLOCK=always|never για μετρήσεις και ελέγχους.
+ *
+ * Δεύτερος όρος (28/11, μετά από μέτρηση όλου του προγράμματος, results/timings/symblock_2026-11-28*):
+ *     p · 64 · rows_nu > L3.
+ * Οι μετρητές της συμμετρικοποίησης κρατούν στην cache περίπου μία γραμμή cache (64 bytes) για κάθε
+ * μη ομοιόμορφη γραμμή που διαβάζουν, και το κάνει κάθε ένα από τα p μπλοκ. Αν αυτό χωράει στην L3,
+ * δεν υπάρχουν αστοχίες να γλιτώσει το blocking: στο σειριακό, synthF 200k βαθμός 32 / 16 (185-200
+ * χιλ. γραμμές x 64 B = 11-12 MB) το blocking ήταν +7% / +4% στο σύνολο· στα 4-15 threads (x p) -6
+ * έως -42%. (Το πρωτότυπο το έκρυψε: εκεί η σύγκριση στο 1 thread ήταν με τις non-temporal εγγραφές
+ * του OpenMP, αργές με 1 thread.) rows_nu = οι μη ομοιόμορφες γραμμές· p = όσα threads κάνουν τον βρόχο. */
+static inline int symblock_pays(const csr_t *G, const double *unif, double nnz_nu, double rows_nu, int p) {
   const char *f = getenv("TSNE_SYMBLOCK");
   if (f && !strcmp(f, "always")) return 1;
   if (f && !strcmp(f, "never"))  return 0;
@@ -321,6 +330,7 @@ static inline int symblock_pays(const csr_t *G, const double *unif, double nnz_n
   long l2 = sysconf(_SC_LEVEL2_CACHE_SIZE), l3 = sysconf(_SC_LEVEL3_CACHE_SIZE);
   if (l2 <= 0) l2 = 512L << 10;
   if (l3 <= 0) l3 = 16L << 20;
+  if ((double)p * 64.0 * rows_nu <= (double)l3) return 0;      /* οι μετρητές χωράνε στην L3 */
   return 8.0 * nnz_nu * (1.0 - locality_sample(G, l2 / 24, unif)) > (double)l3;
 }
 
