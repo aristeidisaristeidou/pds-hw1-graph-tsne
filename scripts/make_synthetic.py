@@ -15,6 +15,8 @@ couple more graphs of about a million nodes, weighted or not»).
 Με --fusetest γράφει ΕΠΙΠΛΕΟΝ τα synthF_* (κανόνας της συγχώνευσης, βλ. παρακάτω· --fusetest-only: μόνο
 αυτά, ~1 λεπτό). Με --l3test γράφει ΕΠΙΠΛΕΟΝ synth400k_u και synth650k_u (όπως το synth1M_u, με 400.000 και 650.000
 κόμβους): για το πότε κερδίζει η συγχώνευση (-fuse), βλ. results/timings/fuse_l3_2026-11-27.txt.
+Με --clustered γράφει ΕΠΙΠΛΕΟΝ synthC1 και synthC5 (βαριές γραμμές μαζεμένες, βλ. παρακάτω·
+--clustered-only: μόνο αυτά).
 Ίδια μορφή με τα δοσμένα: A συμμετρικός αραιός (MATLAB double sparse), διαγώνιος μηδέν· Y0 2 x n
 (σε διάταξη MATLAB: x0, y0, x1, y1, ...)· u = 10, theta = 0.5. Δεν υπάρχει -ref.mat: ο driver
 τρέχει με -noref, και οι εκδόσεις συγκρίνονται μεταξύ τους (scripts/check_outputs.py)."""
@@ -64,6 +66,36 @@ def random_graph(rng_, n, d, weighted):
         A.data[:] = 1.0                              # διπλές ακμές: πάλι βάρος 1
     return A
 
+
+# ---- 5. (--clustered) βαριές γραμμές μαζεμένες σε μία περιοχή (27/11): για το πώς μοιράζονται οι
+# βρόχοι του κλάδου A στα kA σκέλη της επικάλυψης στο Cilk (grain.h, capped_for). Οι πρώτοι h = frac*n
+# κόμβοι: ακμές μόνο μεταξύ τους, βαθμός ~dh, με βάρη (lognormal: διχοτόμηση, ακριβό β)· οι υπόλοιποι:
+# τυχαίες ακμές μεταξύ τους, βαθμός ~8, χωρίς βάρη (σχεδόν όλες ομοιόμορφες γραμμές: φθηνό β). Σχεδόν
+# όλη η δουλειά του β είναι έτσι στις πρώτες γραμμές. synthC1: 1% των κόμβων (synthC1h: βαθμός x3) (μικρότερο από μία από τις
+# 16 μονάδες ανά σκέλος: η δύσκολη περίπτωση για αυτές)· synthC5: 5% (~3 μονάδες). n = 500.000, σημεία
+# ομοιόμορφα σε τετράγωνο. --clustered-only: μόνο αυτά.
+def clustered_graph(rng_, n, frac, dh):
+    h = int(n * frac)
+    mh, ml = h * dh // 2, (n - h) * 8 // 2
+    Ah = symmetric(rng_.integers(0, h, mh), rng_.integers(0, h, mh), rng_.lognormal(0.0, 1.0, mh), n)
+    Al = symmetric(rng_.integers(h, n, ml), rng_.integers(h, n, ml), np.ones(ml), n)
+    Al.data[:] = 1.0                                 # διπλές ακμές: πάλι βάρος 1 (ομοιόμορφες γραμμές)
+    A = (Ah + Al).tocsc()                            # ξένα μεταξύ τους κομμάτια
+    A.sort_indices()
+    return A
+
+
+if "--clustered" in sys.argv or "--clustered-only" in sys.argv:
+    rng4 = np.random.default_rng(5)
+    # και οι «h»: τριπλάσιος βαθμός στη βαριά περιοχή, ώστε ο κλάδος A να είναι συγκρίσιμος με τον R
+    for name, frac, dh in [("synthC1", 0.01, 200), ("synthC5", 0.05, 100),
+                           ("synthC1h", 0.01, 600), ("synthC5h", 0.05, 300)]:
+        A = clustered_graph(rng4, 500_000, frac, dh)
+        save(name, A, rng4.uniform(-60, 60, size=(500_000, 2)))
+        nnz_h = A.indptr[int(500_000 * frac)]
+        print(f"   οι πρώτοι {int(500_000 * frac)} κόμβοι ({frac:.0%}): {nnz_h / A.nnz:.0%} των μη μηδενικών")
+    if "--clustered-only" in sys.argv:
+        sys.exit(0)
 
 if "--fusetest" in sys.argv or "--fusetest-only" in sys.argv:
     rng3 = np.random.default_rng(11)

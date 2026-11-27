@@ -7,16 +7,33 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Τα δεδομένα των βρόχων αυτού του αρχείου, για τις συναρτήσεις ανά κομμάτι: κάθε βρόχος
+ * του κλάδου A τρέχει μέσω της capped_for (grain.h), που με -overlap αφήνει το πολύ kA
+ * workers ταυτόχρονα· χωρίς -overlap είναι ένα κανονικό cilk_for πάνω στα κομμάτια. */
+typedef struct {
+  const csr_t *G;
+  double u, *beta, *cond, *unif;
+  const double *cc, *cu;           /* cond, unif μόνο για ανάγνωση (συμμετρικοποίηση) */
+  double scale, *P;
+  const double *Y;
+  double *F;                       /* -fuse: και η έλξη στο ίδιο πέρασμα (αλλιώς NULL) */
+  int64_t g;                       /* γραμμές ανά κομμάτι */
+  int p;                           /* μπλοκ των μετρητών */
+  const int64_t *first;            /* τα όρια των μπλοκ (p + 1) */
+} rows_t;
+
 /* Βήμα 1: γραμμές ανεξάρτητες, με πολύ διαφορετικό κόστος (βήματα διχοτόμησης x
  * βαθμός): ακριβώς η περίπτωση όπου βοηθά το work stealing. */
+static void cond_chunk(int64_t c, void *ctx) {
+  rows_t *a = ctx;
+  int64_t lo, hi;
+  chunk_rows(c, a->g, a->G->n, &lo, &hi);
+  for (int64_t i = lo; i < hi; i++) a->beta[i] = prow_conditional(a->G, i, a->u, a->cond, a->unif);
+}
+
 void compute_conditional(const csr_t *G, double u, double *beta, double *cond, double *unif) {
-  int64_t n = G->n, g = rows_grain(G);
-  #pragma cilk grainsize 1
-  cilk_for (int64_t c = 0; c < num_chunks(n, g); c++) {
-    int64_t lo, hi;
-    chunk_rows(c, g, n, &lo, &hi);
-    for (int64_t i = lo; i < hi; i++) beta[i] = prow_conditional(G, i, u, cond, unif);
-  }
+  rows_t a = {.G = G, .u = u, .beta = beta, .cond = cond, .unif = unif, .g = rows_grain(G)};
+  capped_for(num_chunks(G->n, a.g), cond_chunk, &a);
 }
 
 /* Βήμα 2, με δυαδική αναζήτηση: οποιαδήποτε γραμμή σε οποιονδήποτε worker.
@@ -24,20 +41,23 @@ void compute_conditional(const csr_t *G, double u, double *beta, double *cond, d
  * Οι εγγραφές του P είναι non-temporal (store_P, kernels.h) και θέλουν _mm_sfence()
  * από τον worker που τις έκανε. Δεν ξέρουμε ποιος worker θα πάρει ποιο κομμάτι, γι'
  * αυτό το sfence μπαίνει στο τέλος ΚΑΘΕ κομματιού (grain.h). */
+static void search_chunk(int64_t c, void *ctx) {
+  rows_t *a = ctx;
+  int64_t lo, hi;
+  chunk_rows(c, a->g, a->G->n, &lo, &hi);
+  if (!a->F)
+    for (int64_t i = lo; i < hi; i++) prow_symmetrize_search(a->G, i, a->cc, a->cu, a->scale, a->P, 1);
+  else
+    for (int64_t i = lo; i < hi; i++)
+      prow_symmetrize_search_attract(a->G, i, a->cc, a->cu, a->scale, a->P, 1, a->Y, a->F);
+  _mm_sfence();
+}
+
 static void symmetrize_search(const csr_t *G, const double *cond, const double *unif,
                               double scale, double *P, const double *Y, double *F) {
-  int64_t n = G->n, g = rows_grain(G);
-  #pragma cilk grainsize 1
-  cilk_for (int64_t c = 0; c < num_chunks(n, g); c++) {
-    int64_t lo, hi;
-    chunk_rows(c, g, n, &lo, &hi);
-    if (!F)
-      for (int64_t i = lo; i < hi; i++) prow_symmetrize_search(G, i, cond, unif, scale, P, 1);
-    else
-      for (int64_t i = lo; i < hi; i++)
-        prow_symmetrize_search_attract(G, i, cond, unif, scale, P, 1, Y, F);
-    _mm_sfence();
-  }
+  rows_t a = {.G = G, .cc = cond, .cu = unif, .scale = scale, .P = P, .Y = Y, .F = F,
+              .g = rows_grain(G)};
+  capped_for(num_chunks(G->n, a.g), search_chunk, &a);
 }
 
 /* Βήμα 2, με μετρητές. Οι μετρητές θέλουν συνεχόμενες γραμμές με αύξουσα σειρά, άρα
@@ -48,9 +68,54 @@ static void symmetrize_search(const csr_t *G, const double *cond, const double *
  * Στο OpenMP ανάμεσα στην προετοιμασία και στη δουλειά υπήρχε barrier. Εδώ είναι δύο
  * διαδοχικά cilk_for: το δεύτερο αρχίζει μόνο όταν τελειώσει όλο το πρώτο.
  *
- * Με F != NULL (επιλογή -fuse) κάθε γραμμή κάνει και την έλξη της (βλ. το OpenMP). */
+ * Με F != NULL (επιλογή -fuse) κάθε γραμμή κάνει και την έλξη της (βλ. το OpenMP).
+ *
+ * Με -overlap τα p μπλοκ τα παίρνουν kA σκέλη (capped_for)· μένουν p μπλοκ (όχι kA), ώστε όταν
+ * τελειώσει ο κλάδος R να υπάρχουν μπλοκ για τους workers που θα βοηθήσουν. */
 static int64_t *CUR;          /* p x n: οι μετρητές του μπλοκ b αρχίζουν στο b*n */
 static size_t CURcap;
+
+/* Προετοιμασία του μπλοκ b: για κάθε μη ομοιόμορφη γραμμή j του, και για κάθε μπλοκ s, το
+ * πρώτο στοιχείο της j με δείκτη >= first[s] (εξήγηση με παράδειγμα στο OpenMP). */
+static void cursors_setup_block(int64_t b, void *ctx) {
+  rows_t *a = ctx;
+  const csr_t *G = a->G;
+  const int64_t n = G->n, *first = a->first;
+  const int p = a->p;
+  for (int64_t j = first[b]; j < first[b + 1]; j++) {
+    if (a->cu[j] != 0.0) continue;
+    int64_t k = G->ptr[j], end = G->ptr[j + 1];
+    if (end - k > 4 * p) {                     /* μακριά γραμμή: δυαδικές αναζητήσεις */
+      for (int s = 0; s < p; s++) {
+        int64_t hi = end;
+        while (k < hi) {
+          int64_t mid = k + (hi - k) / 2;
+          if (G->idx[mid] < first[s]) k = mid + 1;
+          else hi = mid;
+        }
+        CUR[(size_t)s * n + j] = k;
+      }
+    } else {                                    /* κοντή: ένα πέρασμα */
+      for (int s = 0; s < p; s++) {
+        while (k < end && G->idx[k] < first[s]) k++;
+        CUR[(size_t)s * n + j] = k;
+      }
+    }
+  }
+}
+
+/* Η δουλειά του μπλοκ b: οι γραμμές του με τη σειρά. */
+static void cursors_work_block(int64_t b, void *ctx) {
+  rows_t *a = ctx;
+  int64_t *cursor = CUR + (size_t)b * a->G->n;
+  if (!a->F)
+    for (int64_t i = a->first[b]; i < a->first[b + 1]; i++)
+      prow_symmetrize(a->G, i, a->cc, a->cu, cursor, a->scale, a->P, 1);
+  else
+    for (int64_t i = a->first[b]; i < a->first[b + 1]; i++)
+      prow_symmetrize_attract(a->G, i, a->cc, a->cu, cursor, a->scale, a->P, 1, a->Y, a->F);
+  _mm_sfence();
+}
 
 static void symmetrize_cursors(const csr_t *G, const double *cond, const double *unif,
                                double scale, double *P, int p, const double *Y, double *F) {
@@ -63,44 +128,12 @@ static void symmetrize_cursors(const csr_t *G, const double *cond, const double 
   }
   int64_t first[p + 1];
   nnz_blocks(G, p, first);
-
-  /* Προετοιμασία: για κάθε μη ομοιόμορφη γραμμή j του μπλοκ b, και για κάθε μπλοκ s,
-   * το πρώτο στοιχείο της j με δείκτη >= first[s] (εξήγηση με παράδειγμα στο OpenMP). */
-  #pragma cilk grainsize 1
-  cilk_for (int b = 0; b < p; b++) {
-    for (int64_t j = first[b]; j < first[b + 1]; j++) {
-      if (unif[j] != 0.0) continue;
-      int64_t k = G->ptr[j], end = G->ptr[j + 1];
-      if (end - k > 4 * p) {                     /* μακριά γραμμή: δυαδικές αναζητήσεις */
-        for (int s = 0; s < p; s++) {
-          int64_t hi = end;
-          while (k < hi) {
-            int64_t mid = k + (hi - k) / 2;
-            if (G->idx[mid] < first[s]) k = mid + 1;
-            else hi = mid;
-          }
-          CUR[(size_t)s * n + j] = k;
-        }
-      } else {                                    /* κοντή: ένα πέρασμα */
-        for (int s = 0; s < p; s++) {
-          while (k < end && G->idx[k] < first[s]) k++;
-          CUR[(size_t)s * n + j] = k;
-        }
-      }
-    }
-  }
-  /* Η δουλειά: κάθε μπλοκ με τη σειρά των γραμμών του. */
-  #pragma cilk grainsize 1
-  cilk_for (int b = 0; b < p; b++) {
-    int64_t *cursor = CUR + (size_t)b * n;
-    if (!F)
-      for (int64_t i = first[b]; i < first[b + 1]; i++)
-        prow_symmetrize(G, i, cond, unif, cursor, scale, P, 1);
-    else
-      for (int64_t i = first[b]; i < first[b + 1]; i++)
-        prow_symmetrize_attract(G, i, cond, unif, cursor, scale, P, 1, Y, F);
-    _mm_sfence();
-  }
+  rows_t a = {.G = G, .cc = cond, .cu = unif, .scale = scale, .P = P, .Y = Y, .F = F, .p = p,
+              .first = first};
+  /* Δύο διαδοχικοί βρόχοι: ο δεύτερος αρχίζει μόνο όταν τελειώσει όλος ο πρώτος (στο OpenMP
+   * ανάμεσά τους υπήρχε barrier). */
+  capped_for(p, cursors_setup_block, &a);
+  capped_for(p, cursors_work_block, &a);
 }
 
 /* Η επιλογή, όπως στο OpenMP: μετρητές αν κάθε μετρητής χρησιμοποιείται κατά μέσο όρο

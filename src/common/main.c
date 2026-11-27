@@ -27,10 +27,11 @@
  *                    λιγότερη κίνηση μνήμης. Ο χρόνος και των δύο πάει στη γραμμή «P:
  *                    symmetrize» και η «attraction» βγαίνει 0. Για τους χρόνους ανά φάση της
  *                    εκφώνησης τρέχουμε χωρίς -fuse· με -fuse, για τον ελάχιστο συνολικό.
- *   -overlap       : μόνο Pthreads: οι δύο ανεξάρτητοι κλάδοι (P + έλξη, δέντρο + walk)
- *                    ταυτόχρονα, σε δύο ομάδες threads (src/pthreads/overlap.c). Οι χρόνοι ανά
- *                    φάση είναι του κάθε κλάδου και επικαλύπτονται· ο συνολικός είναι η γραμμή
- *                    «total (wall)». Μόνο με το adaptive δέντρο.
+ *   -overlap       : μόνο Pthreads και Cilk: οι δύο ανεξάρτητοι κλάδοι (P + έλξη, δέντρο + walk)
+ *                    ταυτόχρονα: σε δύο ομάδες threads (src/pthreads/overlap.c), ή με cilk_spawn
+ *                    και το πολύ kA workers στους βρόχους του P (src/cilk/overlap.c). Οι χρόνοι
+ *                    ανά φάση είναι του κάθε κλάδου και επικαλύπτονται· ο συνολικός είναι η
+ *                    γραμμή «total (wall)». Μόνο με το adaptive δέντρο.
  *
  * Σε κάθε εκτέλεση μετριέται και ο συνολικός χρόνος ως ρολόι (total, wall): χωρίς -overlap
  * είναι περίπου το άθροισμα των φάσεων· με -overlap είναι ο μόνος που μετρά.
@@ -147,9 +148,9 @@ int main(int argc, char **argv) {
   }
   int adaptive = !strcmp(tree, "adaptive");
   if (!adaptive && strcmp(tree, "fixed")) bad = 1;
-#ifndef TSNE_HAVE_OVERLAP   /* το ορίζει το Makefile μόνο για τα Pthreads */
+#ifndef TSNE_HAVE_OVERLAP   /* το ορίζει το Makefile μόνο για τα Pthreads και το Cilk */
   if (!bad && overlap) {
-    fprintf(stderr, "-overlap exists only in the Pthreads version\n");
+    fprintf(stderr, "-overlap exists only in the Pthreads and Cilk versions\n");
     return 1;
   }
 #endif

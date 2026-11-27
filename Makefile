@@ -53,7 +53,7 @@ CC_cilk     := $(CILKCC)
 FLAGS_seq      := -DFIXED_TREE   # το fixed δέντρο υπάρχει μόνο εδώ (σύγκριση στο report)
 FLAGS_pthreads := -pthread -DTSNE_HAVE_OVERLAP   # -overlap (src/pthreads/overlap.c)
 FLAGS_openmp   := -fopenmp
-FLAGS_cilk     := -fopencilk
+FLAGS_cilk     := -fopencilk -DTSNE_HAVE_OVERLAP   # -overlap (src/cilk/overlap.c)
 
 # Μόνο για το src/common/bisect.c: επιτρέπουν στον compiler διανυσματική exp/log (η
 # libmvec της glibc) στη διχοτόμηση του β. Όχι σε όλο το πρόγραμμα, γιατί η

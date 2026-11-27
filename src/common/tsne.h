@@ -154,8 +154,8 @@ void atree_build(atree_t *T, const double *Y, int64_t n, int m, int D);
 void atree_centers(atree_t *T);
 void atree_free(atree_t *T);
 
-/* Μόνο στα Pthreads (src/pthreads/overlap.c, επιλογή -overlap του driver): οι δύο κλάδοι, P +
- * έλξη και δέντρο + walk, ταυτόχρονα. t: 6 χρόνοι (s), β, συμμ., έλξη, κατασκευή, κέντρα, walk,
+/* Μόνο στα Pthreads και στο Cilk (src/{pthreads,cilk}/overlap.c, επιλογή -overlap του driver):
+ * οι δύο κλάδοι, P + έλξη και δέντρο + walk, ταυτόχρονα. t: 6 χρόνοι (s), β, συμμ., έλξη, κατασκευή, κέντρα, walk,
  * ο καθένας μέσα στον κλάδο του. Το gradient το κάνει μετά ο driver. */
 #ifdef TSNE_HAVE_OVERLAP
 void overlap_run(const csr_t *G, double u, double *beta, double *cond, double *unif, double *P,

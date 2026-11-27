@@ -1,0 +1,52 @@
+Cilk -fuse -overlap on graphs with the heavy rows clustered at the start (scripts/make_synthetic.py --clustered):
+layout of the capped loops (1 = cyclic per chunk, units16, contig = one block per strand), kA = round(p/4).
+total ms, median of 6 rounds (range); ratio to -fuse without overlap (+/- beyond noise, . noise);
+A = beta + sym, R = build + walk (medians); wins = rounds faster than cyclic in the same round
+== synthC1 p4: -fuse 128.04 (124.7-139.9)
+   1          132.39 (  126.0-  136.7)  /fuse  1.03.   A   66.5  R  130.4   vs cyclic wins -/6
+   units16    126.22 (  122.8-  133.4)  /fuse  0.99.   A   65.3  R  124.1   vs cyclic wins 5/6
+   contig     126.18 (  122.3-  139.4)  /fuse  0.99.   A   63.9  R  123.8   vs cyclic wins 4/6
+== synthC1 p8: -fuse 84.05 (81.3-88.8)
+   1           81.41 (   79.3-   84.0)  /fuse  0.97.   A   71.3  R   79.3   vs cyclic wins -/6
+   units16     81.21 (   78.4-   85.1)  /fuse  0.97.   A   75.6  R   78.8   vs cyclic wins 3/6
+   contig      80.17 (   75.7-   86.2)  /fuse  0.95.   A   71.8  R   78.2   vs cyclic wins 3/6
+== synthC1 p15: -fuse 66.28 (65.4-68.0)
+   1           60.03 (   58.8-   63.9)  /fuse  0.91+   A   58.7  R   57.5   vs cyclic wins -/6
+   units16     65.68 (   64.2-   67.4)  /fuse  0.99.   A   64.6  R   53.6   vs cyclic wins 0/6
+   contig      65.81 (   65.3-   71.9)  /fuse  0.99.   A   64.5  R   52.8   vs cyclic wins 0/6
+== synthC5 p4: -fuse 158.00 (152.7-164.8)
+   1          143.00 (  136.8-  146.9)  /fuse  0.91+   A  127.9  R  141.3   vs cyclic wins -/6
+   units16    146.34 (  138.6-  149.1)  /fuse  0.93+   A  133.4  R  144.0   vs cyclic wins 1/6
+   contig     142.20 (  139.1-  151.2)  /fuse  0.90+   A  129.1  R  140.2   vs cyclic wins 3/6
+== synthC5 p8: -fuse 99.87 (97.1-108.9)
+   1           93.13 (   90.7-   98.7)  /fuse  0.93.   A   89.7  R   83.7   vs cyclic wins -/6
+   units16     97.00 (   90.4-  103.6)  /fuse  0.97.   A   94.4  R   81.9   vs cyclic wins 1/6
+   contig     105.27 (   99.3-  109.6)  /fuse  1.05.   A  102.8  R   76.5   vs cyclic wins 0/6
+== synthC5 p15: -fuse 81.58 (80.4-88.1)
+   1           75.67 (   73.4-   77.3)  /fuse  0.93+   A   73.9  R   60.6   vs cyclic wins -/6
+   units16     77.27 (   75.7-   88.2)  /fuse  0.95.   A   76.3  R   58.8   vs cyclic wins 2/6
+   contig      83.13 (   80.2-   90.5)  /fuse  1.02.   A   81.2  R   53.5   vs cyclic wins 0/6
+== synthC1h p4: -fuse 152.11 (147.1-155.6)
+   1          140.43 (  136.8-  148.8)  /fuse  0.92.   A  125.3  R  138.8   vs cyclic wins -/6
+   units16    141.72 (  139.7-  151.5)  /fuse  0.93.   A  130.3  R  139.6   vs cyclic wins 2/6
+   contig     140.16 (  138.3-  145.3)  /fuse  0.92+   A  126.0  R  138.7   vs cyclic wins 3/6
+== synthC1h p8: -fuse 97.21 (93.8-99.3)
+   1           91.06 (   88.7-   94.5)  /fuse  0.94.   A   90.8  R   82.7   vs cyclic wins -/6
+   units16     98.50 (   96.8-  100.0)  /fuse  1.01.   A   97.7  R   75.3   vs cyclic wins 0/6
+   contig      97.11 (   95.0-   98.5)  /fuse  1.00.   A   96.2  R   75.4   vs cyclic wins 0/6
+== synthC1h p15: -fuse 77.20 (76.6-78.7)
+   1           71.12 (   70.8-   72.1)  /fuse  0.92+   A   69.8  R   60.9   vs cyclic wins -/6
+   units16     79.21 (   77.7-   88.1)  /fuse  1.03.   A   77.8  R   52.4   vs cyclic wins 0/6
+   contig      79.75 (   78.7-   82.4)  /fuse  1.03.   A   78.1  R   52.7   vs cyclic wins 0/6
+== synthC5h p4: -fuse 209.21 (204.4-211.6)
+   1          215.40 (  201.4-  218.3)  /fuse  1.03.   A  212.6  R  145.1   vs cyclic wins -/6
+   units16    208.11 (  201.1-  225.2)  /fuse  0.99.   A  202.5  R  141.9   vs cyclic wins 4/6
+   contig     211.70 (  203.7-  225.6)  /fuse  1.01.   A  206.5  R  143.9   vs cyclic wins 3/6
+== synthC5h p8: -fuse 146.23 (142.0-151.2)
+   1          149.47 (  144.4-  161.1)  /fuse  1.02.   A  149.0  R   89.6   vs cyclic wins -/6
+   units16    152.60 (  145.4-  161.7)  /fuse  1.04.   A  151.5  R   87.8   vs cyclic wins 3/6
+   contig     149.10 (  146.5-  156.7)  /fuse  1.02.   A  148.0  R   77.2   vs cyclic wins 3/6
+== synthC5h p15: -fuse 122.49 (122.0-123.9)
+   1          123.00 (  121.2-  128.8)  /fuse  1.00.   A  121.7  R   64.2   vs cyclic wins -/6
+   units16    125.45 (  121.5-  132.4)  /fuse  1.02.   A  123.0  R   61.3   vs cyclic wins 3/6
+   contig     132.41 (  122.2-  148.5)  /fuse  1.08.   A  126.9  R   53.4   vs cyclic wins 1/6

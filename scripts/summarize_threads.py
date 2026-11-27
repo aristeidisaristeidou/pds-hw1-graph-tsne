@@ -14,7 +14,8 @@
 Γραμμές με env_ok = 0 (ο έλεγχος περιβάλλοντος απέτυχε για 60 λεπτά) μετρώνται χωριστά και δεν
 μπαίνουν στους διαμέσους. Με --csv γράφει και τον πίνακα (για τα γραφήματα, scripts/plot_*.py).
 Δουλεύει και για το results/timings/ablation_<ημ>.csv (scripts/sweep_ablation.sh: τρόποι base, fuse,
-overlap, opt στα Pthreads· εκεί το speedup βγαίνει nan, γιατί δεν υπάρχει σειριακό σε εκείνο το csv)."""
+overlap, opt στα Pthreads ή στο Cilk, και opt_ka<k> στη σάρωση του kA· εκεί το speedup βγαίνει nan,
+γιατί δεν υπάρχει σειριακό σε εκείνο το csv)."""
 import csv
 import statistics as st
 import sys
@@ -55,6 +56,8 @@ rows = []
 if skipped:
     print(f"({skipped} processes left out: failed or env_ok = 0)\n")
 MODES = [m for m in ["base", "fuse", "overlap", "opt"] if any(k[2] == m for k in summary)]
+# και άλλοι τρόποι (π.χ. opt_ka3 από τη σάρωση του kA, scripts/sweep_ablation.sh με KAS), μετά
+MODES += sorted({k[2] for k in summary} - set(MODES), key=lambda m: (m.split("_ka")[0], int(m.split("_ka")[1]) if "_ka" in m else 0))
 for g in graphs:
     for mode in MODES:
         print(f"== {g}, {mode} (ms; speedup vs the sequential of the same compiler and mode)")

@@ -1,0 +1,37 @@
+Cilk -fuse -overlap, layout of the capped loops of branch A (TSNE_CAP_B: 1 = cyclic per chunk,
+units16 = 16 contiguous units per strand, contig = one block per strand), kA = round(p/4).
+total ms, median of 8 rounds (range); ratio to -fuse without overlap (+ faster beyond noise,
+- slower, . noise); A = beta + sym, R = build + walk (medians, they overlap);
+wins = rounds where faster than cyclic in the same round
+== coPapersDBLP p8: -fuse 109.98 (106.4-112.7)
+   1          102.97 (   96.4-  118.2)  /fuse  0.94.   A   102.1  R    95.4   vs cyclic wins -/8
+   units16    100.96 (   99.4-  103.2)  /fuse  0.92+   A    98.7  R    94.5   vs cyclic wins 7/8
+   contig     100.26 (   97.3-  112.7)  /fuse  0.91.   A    97.4  R    93.9   vs cyclic wins 4/8
+== coPapersDBLP p15: -fuse 94.97 (93.7-96.3)
+   1           86.03 (   83.3-  102.1)  /fuse  0.91.   A    84.2  R    71.0   vs cyclic wins -/8
+   units16     82.71 (   80.7-   86.7)  /fuse  0.87+   A    80.4  R    71.2   vs cyclic wins 7/8
+   contig      82.15 (   80.4-   83.8)  /fuse  0.86+   A    80.5  R    70.9   vs cyclic wins 8/8
+== coPapersDBLP p16: -fuse 97.03 (94.2-100.5)
+   1           85.04 (   82.5-   99.2)  /fuse  0.88.   A    82.6  R    70.0   vs cyclic wins -/8
+   units16     80.17 (   78.9-   84.0)  /fuse  0.83+   A    78.1  R    69.8   vs cyclic wins 8/8
+   contig      81.46 (   79.5-   88.5)  /fuse  0.84+   A    80.6  R    70.0   vs cyclic wins 7/8
+== k49_norm_10NN p15: -fuse 9.90 (8.8-11.0)
+   1            9.46 (    8.6-   10.2)  /fuse  0.96.   A     9.4  R     4.4   vs cyclic wins -/8
+   units16      9.41 (    8.7-   10.2)  /fuse  0.95.   A     9.3  R     4.4   vs cyclic wins 4/8
+   contig       9.53 (    8.6-    9.9)  /fuse  0.96.   A     9.5  R     4.3   vs cyclic wins 6/8
+== com-Amazon p15: -fuse 39.17 (38.7-41.6)
+   1           39.03 (   37.9-   40.7)  /fuse  1.00.   A    11.8  R    37.6   vs cyclic wins -/8
+   units16     38.07 (   37.4-   47.6)  /fuse  0.97.   A    11.2  R    36.6   vs cyclic wins 6/8
+   contig      37.92 (   37.2-   38.8)  /fuse  0.97.   A    10.8  R    36.4   vs cyclic wins 7/8
+== synth1M_w p4: -fuse 929.63 (915.6-959.5)
+   1          941.11 (  924.1-  952.6)  /fuse  1.01.   A   933.3  R   386.3   vs cyclic wins -/8
+   units16    928.95 (  916.4-  968.4)  /fuse  1.00.   A   929.8  R   384.6   vs cyclic wins 5/8
+   contig     930.21 (  917.9-  958.3)  /fuse  1.00.   A   921.2  R   382.6   vs cyclic wins 4/8
+== synth1M_w p15: -fuse 641.41 (627.8-721.9)
+   1          639.17 (  630.3-  676.8)  /fuse  1.00.   A   636.6  R   176.3   vs cyclic wins -/8
+   units16    634.46 (  622.5-  648.8)  /fuse  0.99.   A   630.2  R   175.1   vs cyclic wins 5/8
+   contig     637.41 (  625.5-  694.3)  /fuse  0.99.   A   633.3  R   174.4   vs cyclic wins 4/8
+== synth1M_u p15: -fuse 152.02 (139.7-167.5)
+   1          144.94 (  134.3-  157.5)  /fuse  0.95.   A   134.4  R   139.0   vs cyclic wins -/8
+   units16    144.61 (  136.4-  151.9)  /fuse  0.95.   A   131.9  R   136.5   vs cyclic wins 4/8
+   contig     149.17 (  136.1-  169.5)  /fuse  0.98.   A   140.7  R   140.5   vs cyclic wins 3/8

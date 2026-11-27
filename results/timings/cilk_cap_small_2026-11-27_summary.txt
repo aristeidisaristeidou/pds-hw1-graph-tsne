@@ -1,0 +1,20 @@
+Cilk -fuse -overlap: cyclic per chunk (1), units of 4 / 8 consecutive chunks cyclic over the strands,
+shared counter (counter); kA = round(p/4). total ms, median of 6 rounds; ratio to -fuse without overlap
+(+ faster beyond noise, - slower, . noise); in brackets: rounds faster than cyclic in the same round
+graph            p    -fuse                 1                 4                 8           counter
+coPapersDBLP     8   114.14   103.50 0.91.       99.85 0.87+[5]   103.51 0.91+[3]   103.55 0.91.[2]
+coPapersDBLP    15    96.92    85.54 0.88.       83.27 0.86+[5]    85.57 0.88.[4]    80.29 0.83+[6]
+coPapersDBLP    16    94.73    85.57 0.90.       81.32 0.86.[5]    83.64 0.88+[4]    80.09 0.85+[5]
+k49_norm_10NN   15     9.14     8.76 0.96.        8.92 0.98.[3]     8.58 0.94.[5]     8.74 0.96.[5]
+com-Amazon      15    39.10    37.82 0.97.       37.94 0.97.[2]    37.63 0.96.[4]    38.51 0.98.[0]
+synthC1         15    68.88    61.49 0.89.       61.67 0.90.[4]    60.14 0.87.[4]    60.78 0.88+[4]
+synthC5          8    98.91    95.62 0.97.       96.41 0.97.[2]    99.07 1.00.[2]    92.77 0.94.[5]
+synthC5         15    83.84    79.93 0.95.       77.25 0.92.[4]    77.50 0.92.[4]    72.71 0.87+[6]
+synthC1h         8   100.82    94.42 0.94.       96.29 0.96.[3]    98.11 0.97.[1]    92.98 0.92+[4]
+synthC1h        15    81.81    74.90 0.92.       74.94 0.92.[3]    75.89 0.93+[3]    70.38 0.86+[5]
+synthC5h        15   129.47   128.54 0.99.      131.20 1.01.[3]   130.20 1.01.[2]   129.84 1.00.[1]
+
+  1        mean distance from the best of the four  3.9%, worst  9.9%, slower than -fuse beyond noise: 0
+  4        mean distance from the best of the four  3.2%, worst  6.5%, slower than -fuse beyond noise: 0
+  8        mean distance from the best of the four  3.9%, worst  7.8%, slower than -fuse beyond noise: 0
+  counter  mean distance from the best of the four  0.9%, worst  3.7%, slower than -fuse beyond noise: 0
