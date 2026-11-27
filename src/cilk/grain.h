@@ -121,30 +121,21 @@ extern atomic_int OV_R_DONE;       /* 1 όταν ο κλάδος R τελειώ�
 
 typedef void (*chunk_fn)(int64_t c, void *ctx);
 
-/* ΠΕΙΡΑΜΑ (27/11, results/timings/cilk_cap_*): πώς μοιράζονται τα κομμάτια στα kA σκέλη.
- * TSNE_CAP_B: (κενό) ή 1 = κυκλικά ανά κομμάτι· <B> = μονάδες B διαδοχικών κομματιών, κυκλικά στα
- * σκέλη (το σκέλος s: οι μονάδες s, s+k, ...)· contig = ένα μπλοκ ανά σκέλος· units<U> = U μονάδες ανά
- * σκέλος· counter = κοινός μετρητής (κρατήθηκε· το επόμενο commit αφήνει μόνο αυτόν). */
-static inline int64_t cap_unit(int64_t nc, int k) {
-  const char *e = getenv("TSNE_CAP_B");
-  if (!e) return 1;
-  if (!strcmp(e, "contig")) return (nc + k - 1) / k;
-  if (!strncmp(e, "units", 5)) {
-    int64_t U = atoll(e + 5), B = (nc + (int64_t)k * U - 1) / ((int64_t)k * U);
-    return B < 1 ? 1 : B;
+static inline void capped_for(int64_t nc, chunk_fn fn, void *ctx) {
+  const int k = OV_CAP;
+  if (k <= 0 || nc <= k || atomic_load_explicit(&OV_R_DONE, memory_order_relaxed)) {
+    #pragma cilk grainsize 1
+    cilk_for (int64_t c = 0; c < nc; c++) fn(c, ctx);
+    return;
   }
-  int64_t B = atoll(e);
-  return B < 1 ? 1 : B;
-}
-
-static inline void capped_for_counter(int64_t nc, chunk_fn fn, void *ctx, int k) {
-  _Atomic int64_t next = 0;
+  _Atomic int64_t next = 0;        /* το επόμενο ελεύθερο κομμάτι */
   #pragma cilk grainsize 1
   cilk_for (int s = 0; s < k; s++) {
     int64_t c;
     while ((c = atomic_fetch_add_explicit(&next, 1, memory_order_relaxed)) < nc) {
       fn(c, ctx);
       if (atomic_load_explicit(&OV_R_DONE, memory_order_relaxed)) {
+        /* ό,τι έμεινε, μόνο σε αυτό το σκέλος (μετά το exchange ο μετρητής είναι στο τέλος) */
         int64_t c0 = atomic_exchange_explicit(&next, nc, memory_order_relaxed);
         if (c0 < nc) {
           #pragma cilk grainsize 1
@@ -153,38 +144,6 @@ static inline void capped_for_counter(int64_t nc, chunk_fn fn, void *ctx, int k)
         break;
       }
     }
-  }
-}
-
-static inline void capped_for(int64_t nc, chunk_fn fn, void *ctx) {
-  const int k = OV_CAP;
-  if (k <= 0 || nc <= k || atomic_load_explicit(&OV_R_DONE, memory_order_relaxed)) {
-    #pragma cilk grainsize 1
-    cilk_for (int64_t c = 0; c < nc; c++) fn(c, ctx);
-    return;
-  }
-  const char *mode = getenv("TSNE_CAP_B");
-  if (mode && !strcmp(mode, "counter")) { capped_for_counter(nc, fn, ctx, k); return; }
-  const int64_t B = cap_unit(nc, k), nu = (nc + B - 1) / B;   /* μονάδες */
-  #pragma cilk grainsize 1
-  cilk_for (int s = 0; s < k; s++) {
-    for (int64_t u = s; u < nu; u += k) {
-      int64_t end = (u + 1) * B < nc ? (u + 1) * B : nc;
-      for (int64_t c = u * B; c < end; c++) {
-        if (atomic_load_explicit(&OV_R_DONE, memory_order_relaxed)) {
-          /* ό,τι μένει: τα c .. end-1 αυτής της μονάδας, και οι μονάδες u+k, u+2k, ... */
-          int64_t r0 = end - c, later = (nu - 1 - u) / k, left = r0 + later * B;
-          #pragma cilk grainsize 1
-          cilk_for (int64_t j = 0; j < left; j++) {
-            int64_t q = j < r0 ? c + j : (u + k * (1 + (j - r0) / B)) * B + (j - r0) % B;
-            if (q < nc) fn(q, ctx);
-          }
-          goto done;
-        }
-        fn(c, ctx);
-      }
-    }
-  done:;
   }
 }
 
