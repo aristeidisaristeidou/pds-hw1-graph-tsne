@@ -1,0 +1,32 @@
+The fusion rule (kernels.h, fuse_pays: fuse if 24n <= 0.85 L3 and p >= 4), 2026-11-27 ~03:15-03:25.
+Performance mode, load 0-13% (scripts/envcheck.sh before every round), vmmemWSL High. L3 = 16 MB.
+Raw data: fuse_rule_2026-11-27.csv (3 rounds; each line one process, -fuse -noref -t 5, median of 5).
+OpenMP with GOMP_SPINCOUNT=3000000. Variants: TSNE_FUSE=rule (the rule), always, never.
+
+Medians of the 3 rounds (ms). "sym+attr" = the "P: symmetrize" line, which with -fuse holds both.
+
+graph        version  p | sym+attr: rule always never | total: rule always never
+coPapersDBLP openmp   1 |  108.8   95.1  104.5 |  560.4  538.7  548.2
+coPapersDBLP openmp  15 |   23.5   24.4   38.7 |   97.4  100.6  106.0
+coPapersDBLP pthreads 1 |  103.8   92.3  106.0 |  546.3  532.7  549.4
+coPapersDBLP pthreads15 |   22.4   23.2   38.4 |   90.8   95.9  106.2
+coPapersDBLP cilk     1 |  106.2   91.7  106.7 |  578.9  560.5  579.2
+coPapersDBLP cilk    15 |   22.3   22.5   40.2 |   95.5   95.3  112.9
+synth1M_u    openmp   1 |   78.3  109.3   77.4 |  920.1  947.3  911.2
+synth1M_u    openmp  15 |   19.9   30.1   19.9 |  139.4  149.4  142.4
+synth1M_u    pthreads 1 |   79.6  111.9   76.4 |  923.1  946.7  911.5
+synth1M_u    pthreads15 |   19.7   29.6   19.2 |  139.1  149.7  138.6
+synth1M_u    cilk     1 |   75.0  100.7   75.0 |  971.5  997.2  969.4
+synth1M_u    cilk    15 |   19.7   31.2   20.3 |  142.9  153.0  143.1
+
+At p = 15 the rule picks the faster side on both graphs (coPapersDBLP 24n = 13 MB: fuse;
+synth1M_u 24 MB: no fusion). At p = 1 the rule never fuses (p >= 4). On coPapersDBLP (mean
+degree 56) fusion at p = 1 is 11-14% faster in sym+attr (92-95 vs 104-107 ms, ~2-3% of the
+total); the p >= 4 part came from low-degree graphs (com-Amazon degree 5.5: +14-16% at p = 1-2;
+400k random degree 6: +20% at p = 1). Left for the user (CLAUDE.md, "Για το πρωί").
+
+Bitwise check (same session): beta and Fattr of no -fuse, -fuse, TSNE_FUSE=always, TSNE_FUSE=never
+(and in Pthreads -fuse -overlap, p = 8 and 15) identical bit for bit within each compiler, on
+k49_norm_10NN, com-Amazon, coPapersDBLP, synth1M_u: gcc (seq, OpenMP p = 1/15, Pthreads p = 1/8/15)
+and clang (seq_clang, Cilk p = 1/15); the only difference is the known Cilk / seq_clang Fattr
+on k49 (7.8e-16 relative), the same in every variant.

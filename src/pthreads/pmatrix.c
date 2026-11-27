@@ -156,8 +156,16 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   symmetrize_rows(G, cond, unif, P, NULL, NULL);
 }
 
+/* -fuse: συγχώνευση μόνο αν το λέει ο κανόνας fuse_pays (kernels.h), με p = τα μέλη της
+ * ομάδας που κάνει τον βρόχο (στην επικάλυψη: του κλάδου A, χωρίς τους πιθανούς βοηθούς).
+ * Αλλιώς οι δύο φάσεις χωριστά, ίδιο αποτέλεσμα. */
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr) {
+  if (!fuse_pays(G->n, team_size(team_current()))) {
+    symmetrize(G, cond, unif, P);
+    compute_attraction(G, P, Y, Fattr);
+    return;
+  }
   PROF_PHASE(team_current(), PH_SYM);
   symmetrize_rows(G, cond, unif, P, Y, Fattr);
 }

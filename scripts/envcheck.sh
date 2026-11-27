@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# envcheck.sh -- είναι το μηχάνημα έτοιμο για μέτρηση; (WSL2 σε Windows, βλ. CLAUDE.md, Παγίδες)
+#
+#   scripts/envcheck.sh          τυπώνει μία γραμμή και επιστρέφει 0 αν όλα είναι εντάξει
+#   scripts/envcheck.sh -v       και τις 6 διεργασίες των Windows με το περισσότερο CPU
+#
+# Ελέγχει, με μία κλήση στο PowerShell (~2 s):
+#   load   φόρτος όλου του επεξεργαστή στα Windows (%), μετρημένος σε ~1 s· πρέπει < MAXLOAD
+#          (προεπιλογή 15). Όσο τρέχει ο έλεγχος δεν τρέχει δική μας μέτρηση, άρα ό,τι φαίνεται
+#          είναι άλλες διεργασίες (π.χ. antivirus: ~370% CPU σε αδράνεια, 27/11).
+#   power  το ενεργό Power Mode στην πρίζα: πρέπει Best performance (ded574b5-...).
+#   ac     /sys/class/power_supply/AC1/online = 1 (στην πρίζα).
+#   vmmem  προτεραιότητα της vmmemWSL (η εικονική μηχανή του WSL): 13 = High. Χάνεται όταν
+#          ξαναξεκινήσει το WSL· τότε ο χρήστης τη βάζει ξανά (PowerShell ως διαχειριστής).
+# Η γραμμή που τυπώνεται μπαίνει στο log των μετρήσεων.
+set -u
+MAXLOAD=${MAXLOAD:-15}
+BEST=ded574b5-45a0-4f42-8737-46345c09c238
+verbose=0; [ -n "${1:-}" ] && verbose=1
+# Το κείμενο του PowerShell σε μονά εισαγωγικά της bash (χωρίς επεκτάσεις)· ο διακόπτης -v μπαίνει
+# ως πρώτη εντολή ($verbose = 0 ή 1).
+ps_cmd='$l = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+$s = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes").ActiveOverlayAcPowerScheme
+$v = (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "vmmemWSL" } | Select-Object -First 1).Priority
+Write-Output "$l $s $v"
+if ($verbose -eq 1) {
+  Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -ne "_Total" -and $_.Name -ne "Idle" } |
+    Sort-Object PercentProcessorTime -Descending | Select-Object -First 6 Name,PercentProcessorTime | Format-Table -HideTableHeaders
+}'
+ps_out=$(powershell.exe -NoProfile -Command "\$verbose = $verbose; $ps_cmd" 2>/dev/null | tr -d '\r')
+read -r load scheme vprio <<< "$(echo "$ps_out" | head -1)"
+ac=$(cat /sys/class/power_supply/AC1/online 2>/dev/null || echo "?")
+ok=1
+[ -n "${load:-}" ] && [ "$load" -lt "$MAXLOAD" ] 2>/dev/null || ok=0
+[ "${scheme:-}" = "$BEST" ] || ok=0
+[ "$ac" = 1 ] || ok=0
+[ "${vprio:-}" = 13 ] || ok=0
+pm=$([ "${scheme:-}" = "$BEST" ] && echo best || echo "OTHER(${scheme:-?})")
+echo "env $(date +%H:%M:%S) load=${load:-?}% power=$pm ac=$ac vmmemWSL=${vprio:-?} $([ $ok = 1 ] && echo OK || echo NOT-OK)"
+[ -n "${1:-}" ] && echo "$ps_out" | tail -n +2 | sed '/^\s*$/d'
+[ $ok = 1 ]

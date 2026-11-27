@@ -156,7 +156,14 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   symmetrize_rows(G, cond, unif, P, NULL, NULL);
 }
 
+/* -fuse: συγχώνευση μόνο αν το λέει ο κανόνας fuse_pays (kernels.h)· αλλιώς οι δύο φάσεις
+ * χωριστά, ίδιο αποτέλεσμα. */
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr) {
+  if (!fuse_pays(G->n, omp_get_max_threads())) {
+    symmetrize(G, cond, unif, P);
+    compute_attraction(G, P, Y, Fattr);
+    return;
+  }
   symmetrize_rows(G, cond, unif, P, Y, Fattr);
 }

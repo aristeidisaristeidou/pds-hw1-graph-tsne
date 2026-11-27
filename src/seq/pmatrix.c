@@ -30,9 +30,15 @@ void symmetrize(const csr_t *G, const double *cond, const double *unif, double *
   free(cursor);
 }
 
-/* Το ίδιο, μαζί με την έλξη κάθε γραμμής στον ίδιο βρόχο (επιλογή -fuse, kernels.h). */
+/* Το ίδιο, μαζί με την έλξη κάθε γραμμής στον ίδιο βρόχο (επιλογή -fuse, kernels.h). Με ένα
+ * thread ο κανόνας fuse_pays λέει όχι (p >= 4), εκτός αν TSNE_FUSE=always. */
 void symmetrize_attract(const csr_t *G, const double *cond, const double *unif, double *P,
                         const double *Y, double *Fattr) {
+  if (!fuse_pays(G->n, 1)) {
+    symmetrize(G, cond, unif, P);
+    compute_attraction(G, P, Y, Fattr);
+    return;
+  }
   int64_t *cursor = malloc((size_t)G->n * sizeof *cursor);
   if (!cursor) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
   memcpy(cursor, G->ptr, (size_t)G->n * sizeof *cursor);
