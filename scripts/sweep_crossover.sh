@@ -8,10 +8,15 @@
 # έλεγχος του περιβάλλοντος (scripts/envcheck.sh, γράφεται στο log· αν αποτύχει, αναμονή ως 10
 # λεπτά). Γράφει results/timings/crossover_<ημ/νία>.csv: round, version, p, n, BH ms (κατασκευή +
 # κέντρα + walk), ακριβές ms, ακριβές / BH. Το OpenMP με GOMP_SPINCOUNT=3000000, όπως παντού.
+# DAY=<όνομα> αλλάζει το όνομα του αρχείου (crossover_<DAY>.csv)· ένα υπάρχον αρχείο δεν σβήνεται
+# (FORCE=1 για να ξαναγραφτεί). Το TSNE_DIRECT_TILE περνά στο ακριβές (0 = χωρίς tiling, bh.h).
 set -eu
 rounds=${1:-3}
 make -s crossover
-out=results/timings/crossover_$(date +%Y-%m-%d).csv
+out=results/timings/crossover_${DAY:-$(date +%Y-%m-%d)}.csv
+if [ -e "$out" ] && [ "${FORCE:-0}" != 1 ]; then
+  echo "$out exists (DAY=<other name>, or FORCE=1 to overwrite)" >&2; exit 1
+fi
 log=${out%.csv}.log
 ns="100 150 200 250 350 500 700 1000 1250 1500 1750 2000 2500 3000 4000 6000 8000 12000 16000 24000 38547"
 echo "round,version,p,n,bh_ms,direct_ms,direct_over_bh" > "$out"

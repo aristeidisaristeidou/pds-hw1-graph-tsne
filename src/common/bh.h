@@ -13,6 +13,8 @@
 #include "tsne.h"
 #include <immintrin.h>
 #include <math.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 #ifndef __AVX2__
 #error "the walk needs AVX2: build with -march=native on an x86-64 CPU that has it"
@@ -215,8 +217,8 @@ static inline bh_sum_t bh_point(const bhtree_t *B, const double *open2, int64_t 
 }
 
 /* ---- Το ακριβές άθροισμα: το σημείο i με τα σημεία k > i ---------------- *
- * Κάθε ζεύγος μία φορά: επιστρέφει ό,τι παίρνει το i από τα επόμενα σημεία, και
- * δίνει στο καθένα την αντίθετη δύναμη (δράση-αντίδραση: gx[k], gy[k] -= ...).
+ * Κάθε ζεύγος μία φορά: επιστρέφει ό,τι παίρνει το i από τα σημεία k στο [k0, k1),
+ * και δίνει στο καθένα την αντίθετη δύναμη (δράση-αντίδραση: gx[k], gy[k] -= ...).
  * Το z μετρά κάθε ζεύγος μία φορά, άρα το Z είναι το διπλάσιο του αθροίσματος.
  *
  * Συντεταγμένες σε δύο πίνακες x[], y[] και όχι σε ζεύγη, ώστε ο compiler να
@@ -224,11 +226,11 @@ static inline bh_sum_t bh_point(const bhtree_t *B, const double *open2, int64_t 
  * δεν μπορεί να συμπεράνει μόνος του: ότι επιτρέπεται να αλλάξει τη σειρά των
  * προσθέσεων (reduction), και ότι οι επαναλήψεις είναι ανεξάρτητες (κάθε k γράφει
  * δικό του gx[k], που δεν επικαλύπτεται με τα x, y).                         */
-static inline bh_sum_t direct_pairs_row(int64_t i, const double *x, const double *y,
-                                        int64_t n, double *gx, double *gy) {
+static inline bh_sum_t direct_pairs_range(int64_t i, int64_t k0, int64_t k1, const double *x,
+                                          const double *y, double *gx, double *gy) {
   double xi = x[i], yi = y[i], fx = 0.0, fy = 0.0, z = 0.0;
   #pragma omp simd reduction(+:fx, fy, z)
-  for (int64_t k = i + 1; k < n; k++) {
+  for (int64_t k = k0; k < k1; k++) {
     double dx = xi - x[k], dy = yi - y[k];
     double q = 1.0 / (1.0 + dx * dx + dy * dy);
     double ax = q * q * dx, ay = q * q * dy;
@@ -237,6 +239,67 @@ static inline bh_sum_t direct_pairs_row(int64_t i, const double *x, const double
     gx[k] -= ax; gy[k] -= ay;
   }
   return (bh_sum_t){fx, fy, z};
+}
+
+/* ---- Το ακριβές άθροισμα σε μπλοκ (tiling) --------------------------------- *
+ * Γιατί: η γραμμή i περνά όλα τα k > i και ξαναγράφει gx[k], gy[k]: 32 bytes ανά k
+ * (x, y, gx, gy). Όταν 32n δεν χωράνε στην L2 (512 KB εδώ: n > ~16.000), κάθε γραμμή
+ * τα φέρνει ξανά από την L3, και με πολλά threads η L3 δεν φτάνει για όλους (k49,
+ * OpenMP: 101 ms στα 8 threads, όσο στα 4).
+ * Τι αλλάζει: μπλοκ DIRECT_ROWS = 64 γραμμών· τα k σε κομμάτια των C σημείων, και
+ * ΟΛΕΣ οι 64 γραμμές περνούν κάθε κομμάτι πριν πάμε στο επόμενο. Το κομμάτι (32C bytes)
+ * μένει στην L1, άρα από την L2/L3 έρχεται μία φορά ανά 64 γραμμές αντί για μία ανά
+ * γραμμή. Ίδιες πράξεις, άλλη σειρά προσθέσεων (F_rep, Z αλλάζουν στο ~1e-14).
+ * Παράδειγμα, C = 256: η γραμμή 0 κάνει k = 1..256, μετά η γραμμή 1 k = 2..256, ...,
+ * η 63 k = 64..256· μετά όλες μαζί το k = 257..512, κ.ο.κ.
+ *
+ * C = L1 / 128 (το κομμάτι = ¼ της L1, 256 σημεία στα 32 KB): πρωτότυπο
+ * (../prototypes/direct_tiled.c, k49): 256 ≈ 512 σε κάθε p, ≥ 1024 πιο αργά.
+ * TSNE_DIRECT_TILE=<C> για μετρήσεις· 0 = χωρίς tiling (ολόκληρες γραμμές, ο παλιός τρόπος).
+ *
+ * Μέτρηση (27/11, results/timings/direct_tile_2026-11-27*, όλες οι εκδόσεις, p = 1-16): k49
+ * (n = 38.547), 15 threads: OpenMP 87 -> 49, Cilk 74 -> 49, Pthreads 90 -> 46 ms· 1 thread -3 έως -7%.
+ * Πουθενά πιο αργό πέρα από τον θόρυβο. Το κόστος του: κάθε γραμμή κάνει ~n/C αθροίσματα (fx, fy,
+ * z) αντί για ένα· όπου τα δεδομένα χωράνε ήδη στην L2 (n <= 16.000) και με 1-2 threads, στον gcc
+ * αυτό φαίνεται: +1-4% (διάμεσος 12 γύρων, ≤ 1,1 ms), ενώ στον clang (Cilk) ακόμα και εκεί κερδίζει. */
+#define DIRECT_ROWS 64
+
+static inline int64_t direct_tile(int64_t n) {
+  const char *e = getenv("TSNE_DIRECT_TILE");
+  if (e) {
+    int64_t c = atoll(e);
+    return c > 0 ? c : n;                 /* 0: ένα κομμάτι όσο όλη η γραμμή */
+  }
+  long l1 = sysconf(_SC_LEVEL1_DCACHE_SIZE);
+  if (l1 <= 0) l1 = 32L << 10;            /* άγνωστη: 32 KB */
+  int64_t c = l1 / 128;
+  return c < 16 ? 16 : c;
+}
+
+/* Οι γραμμές [lo, hi) με όλα τα k > i, σε μπλοκ των DIRECT_ROWS γραμμών και κομμάτια
+ * των C σημείων. Προσθέτει τις δυνάμεις στα gx, gy (και των ίδιων των γραμμών: ό,τι
+ * παίρνει η i από τα k > i) και επιστρέφει το άθροισμα του z. Κάθε thread δικά του gx, gy. */
+static inline double direct_pairs_block(int64_t lo, int64_t hi, int64_t C, const double *x,
+                                        const double *y, int64_t n, double *gx, double *gy) {
+  double z = 0.0;
+  for (int64_t b = lo; b < hi; b += DIRECT_ROWS) {
+    int64_t e = b + DIRECT_ROWS < hi ? b + DIRECT_ROWS : hi;
+    double fx[DIRECT_ROWS] = {0}, fy[DIRECT_ROWS] = {0};
+    for (int64_t k0 = b + 1; k0 < n; k0 += C) {
+      int64_t k1 = k0 + C < n ? k0 + C : n;
+      /* i + 1 < k1: οι επόμενες γραμμές δεν έχουν κανένα k > i σε αυτό το κομμάτι. */
+      for (int64_t i = b; i < e && i + 1 < k1; i++) {
+        int64_t ks = i + 1 > k0 ? i + 1 : k0;
+        bh_sum_t s = direct_pairs_range(i, ks, k1, x, y, gx, gy);
+        fx[i - b] += s.fx;
+        fy[i - b] += s.fy;
+        z += s.z;
+      }
+    }
+    /* += και όχι =: στο gx[i] έχουν ήδη γράψει οι γραμμές πριν από την i. */
+    for (int64_t i = b; i < e; i++) { gx[i] += fx[i - b]; gy[i] += fy[i - b]; }
+  }
+  return z;
 }
 
 #endif

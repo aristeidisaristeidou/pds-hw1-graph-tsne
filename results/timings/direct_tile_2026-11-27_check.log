@@ -1,0 +1,25 @@
+env 16:50:50 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1/12 done 16:51:12
+env 16:51:13 load=10% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2/12 done 16:51:35
+env 16:51:37 load=10% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3/12 done 16:51:58
+env 16:52:00 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 4/12 done 16:52:22
+env 16:52:23 load=1% power=best ac=1 vmmemWSL=13 state=awake OK
+round 5/12 done 16:52:45
+env 16:52:47 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 6/12 done 16:53:08
+env 16:53:10 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 7/12 done 16:53:32
+env 16:53:33 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
+round 8/12 done 16:53:55
+env 16:53:57 load=5% power=best ac=1 vmmemWSL=13 state=awake OK
+round 9/12 done 16:54:19
+env 16:54:21 load=2% power=best ac=1 vmmemWSL=13 state=awake OK
+round 10/12 done 16:54:42
+env 16:54:44 load=9% power=best ac=1 vmmemWSL=13 state=awake OK
+round 11/12 done 16:55:06
+env 16:55:07 load=11% power=best ac=1 vmmemWSL=13 state=awake OK
+round 12/12 done 16:55:29
+env 16:55:31 load=5% power=best ac=1 vmmemWSL=13 state=awake OK

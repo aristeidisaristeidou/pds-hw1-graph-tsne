@@ -1,0 +1,36 @@
+== n = 8000: exact sum, median of rounds (ms); speedup vs seq of the same tile mode
+   version     p rounds   no tile      rule  rule/no  128/rule  512/rule  sp no sp rule
+   seq         1     12     11.80     12.19    1.03.   1.00    1.00
+   openmp      1     12     11.98     12.26    1.02.   0.99    0.99
+   openmp      2     12      6.20      6.31    1.02.   1.90    1.93
+   openmp      4     12      4.26      3.48    0.82.   2.77    3.50
+   openmp      6     12      2.79      2.90    1.04.   4.22    4.20
+   cilk        1     12     13.02     12.94    0.99.   0.91    0.94
+   cilk        2     12      6.66      6.65    1.00.   1.77    1.83
+   cilk        4     12      3.69      3.54    0.96.   3.20    3.45
+   cilk        6     12      3.05      2.91    0.96.   3.87    4.19
+   pthreads    1     12     11.99     12.12    1.01.   0.98    1.01
+   pthreads    2     12      6.09      6.22    1.02.   1.94    1.96
+   pthreads    4     12      3.79      3.50    0.92.   3.11    3.49
+   pthreads    6     12      2.77      2.78    1.00.   4.26    4.38
+
+== n = 16000: exact sum, median of rounds (ms); speedup vs seq of the same tile mode
+   version     p rounds   no tile      rule  rule/no  128/rule  512/rule  sp no sp rule
+   seq         1     12     47.79     48.34    1.01.   1.00    1.00
+   openmp      1     12     48.46     49.01    1.01.   0.99    0.99
+   openmp      2     12     26.48     27.55    1.04.   1.80    1.75
+   openmp      4     12     14.90     16.54    1.11.   3.21    2.92
+   openmp      6     12     11.66     11.86    1.02.   4.10    4.08
+   cilk        1     12     52.75     51.28    0.97+   0.91    0.94
+   cilk        2     12     28.16     28.56    1.01.   1.70    1.69
+   cilk        4     12     15.12     14.08    0.93.   3.16    3.43
+   cilk        6     12     12.53     11.46    0.91.   3.81    4.22
+   pthreads    1     12     48.22     48.38    1.00.   0.99    1.00
+   pthreads    2     12     26.37     27.09    1.03.   1.81    1.78
+   pthreads    4     12     15.50     16.09    1.04.   3.08    3.00
+   pthreads    6     12     12.09     11.64    0.96.   3.95    4.15
+
+== beyond noise (worst round of one below the best round of the other)
+   rule slower than no tiling  :   0
+   rule slower than 128        :   0
+   rule slower than 512        :   0

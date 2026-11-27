@@ -2,13 +2,14 @@
  *
  * Όπως στο OpenMP (src/openmp/direct.c): κάθε ζεύγος μία φορά, και κάθε thread έχει ΔΙΚΟΥΣ
  * ΤΟΥ πίνακες δυνάμεων (η γραμμή i γράφει και σε κάθε k > i), που στο τέλος προστίθενται.
- * Οι γραμμές μικραίνουν (n-i-1 ζεύγη), γι' αυτό κομμάτια των 64 από τον κοινό μετρητή. */
+ * Οι γραμμές μικραίνουν (n-i-1 ζεύγη), γι' αυτό κομμάτια των DIRECT_ROWS (64) από τον κοινό
+ * μετρητή· μέσα στο κομμάτι, tiling (bh.h): τα σημεία σε κομμάτια που μένουν στην L1. */
 #include "bh.h"
 #include "pool.h"
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef struct { team_t *T; const double *x, *y; int64_t n; double *g; } pairs_t;
+typedef struct { team_t *T; const double *x, *y; int64_t n, C; double *g; } pairs_t;
 
 static void xy_chunk(int64_t lo, int64_t hi, int t, void *c) {
   (void)t;
@@ -22,14 +23,7 @@ static void pairs_chunk(int64_t lo, int64_t hi, int t, void *c) {
   pairs_t *a = c;
   double *gx = a->g + (size_t)t * 2 * (size_t)a->n, *gy = gx + a->n;
   double *slot = team_slot(a->T, t);
-  double z = slot[0];
-  for (int64_t i = lo; i < hi; i++) {
-    bh_sum_t s = direct_pairs_row(i, a->x, a->y, a->n, gx, gy);
-    gx[i] += s.fx;
-    gy[i] += s.fy;
-    z += s.z;
-  }
-  slot[0] = z;
+  slot[0] += direct_pairs_block(lo, hi, a->C, a->x, a->y, a->n, gx, gy);
 }
 
 typedef struct { const double *g; int64_t n; int p; double zsum, *Frep; } sum_t;
@@ -59,8 +53,8 @@ void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *
   par_static(T, n, xy_chunk, xy);
 
   for (int t = 0; t < p; t++) team_slot(T, t)[0] = 0.0;
-  pairs_t a = {T, x, y, n, g};
-  par_for(T, n, 64, pairs_chunk, &a, 0);
+  pairs_t a = {T, x, y, n, direct_tile(n), g};
+  par_for(T, n, DIRECT_ROWS, pairs_chunk, &a, 0);
   double zsum = 0.0;
   for (int t = 0; t < p; t++) zsum += team_slot(T, t)[0];
   zsum *= 2.0;                          /* κάθε ζεύγος μετρά και προς τις δύο μεριές */

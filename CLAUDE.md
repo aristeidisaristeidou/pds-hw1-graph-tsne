@@ -787,6 +787,7 @@ scripts/sweep_threads.sh           # τελικές (DAY=..., START=..., ONLY=re
 python3 scripts/summarize_threads.py results/timings/threads_<ημ>.csv --csv ..._summary.csv
 scripts/sweep_ablation.sh [γύροι]  # «τι δίνει η καθεμία» (Pthreads base/fuse/overlap/opt στα 8/15/16)
 scripts/sweep_crossover.sh [γύροι] + python3 scripts/summarize_crossover.py   # κάτω από ποιο n το ακριβές
+scripts/sweep_direct_tile.sh [γύροι] + python3 scripts/summarize_direct_tile.py # tiling του ακριβούς, κάθε p
 scripts/make_outputs.sh + python3 scripts/agreement.py --csv ...              # results/outputs, συμφωνία
 make dump_stages + python3 scripts/compare_stages.py A B data/<γράφημα>       # πού γεννιέται μια διαφορά
 python3 scripts/plot_threads.py <summary.csv> figures | plot_crossover.py | plot_renumber.py   # γραφήματα
@@ -798,7 +799,8 @@ scripts/sweep_fuse.sh (GRAPHS, VARIANTS, PS, DAY) + summarize_fuse.py + compare_
 Μεταβλητές περιβάλλοντος (όλες για μετρήσεις· χωρίς αυτές, οι αποφάσεις του πίνακα):
 `TSNE_GRAIN=rule|<n>|auto` (το `auto` μόνο Cilk)· `OMP_SCHEDULE` (υπερισχύει στο OpenMP)·
 `TSNE_SYM=cursors|search`· `TSNE_BLOCKS=<k>` (Cilk radix: k × workers)· `TSNE_FUSE=always|never`
-(αλλιώς ο κανόνας `fuse_pays`)· Pthreads: `TSNE_THREADS`, `TSNE_WAIT=pbarrier|spin`, `TSNE_SPIN_US`,
+(αλλιώς ο κανόνας `fuse_pays`)· `TSNE_DIRECT_TILE=<C>` (ακριβές: κομμάτι C σημείων, 0 = χωρίς tiling·
+αλλιώς L1/128)· Pthreads: `TSNE_THREADS`, `TSNE_WAIT=pbarrier|spin`, `TSNE_SPIN_US`,
 `TSNE_PIN`, `TSNE_OVERLAP_A`· OpenMP στις μετρήσεις: `GOMP_SPINCOUNT=3000000`.
 
 Σημαίες: `-std=gnu11 -O3 -march=native -ffp-contract=fast -fopenmp-simd -Wall -Wextra`·
@@ -811,8 +813,9 @@ OpenCilk 3.0 (clang 19.1.7, `/opt/opencilk-3.0.0`) για Cilk και `seq_clang
 - `src/common/`: `tsne.h` (δομές, δηλώσεις· `atree_t` με πρόχειρα των παράλληλων: `hist`, `split`,
   `lev`)· `kernels.h` (`prow_conditional`, `prow_symmetrize[_search](…, nt)`, `store_P`,
   `find_in_row`, `attraction_add`, `attraction_row`, `prow_symmetrize[_search]_attract` για
-  `-fuse`)· `bisect.c`· `bh.h` (γεωμετρία, Morton, `bh_point`,
-  `direct_pairs_row`)· `main.c` (driver, προεπιλογή adaptive, γραμμή `csv,…`)· `check.c`· `output.c`.
+  `-fuse`)· `bisect.c`· `bh.h` (γεωμετρία, Morton, `bh_point`, ακριβές: `direct_pairs_range`,
+  `direct_pairs_block` με tiling, `direct_tile` = L1/128)· `main.c` (driver, προεπιλογή adaptive, γραμμή
+  `csv,…`)· `check.c`· `output.c`.
 - `src/seq/`: `pmatrix.c`, `attraction.c`, `tree_fixed.c`, `tree_adaptive.c`, `walk.c`, `direct.c`, `gradient.c`.
 - `src/openmp/`: `split.h` (κανόνας grain: `chunk_size`, `rows_schedule`, `points_schedule`,
   `nnz_blocks`), `pmatrix.c` (μετρητές σε μπλοκ / δυαδική, κανόνας `CURSOR_MIN_USES 2`),

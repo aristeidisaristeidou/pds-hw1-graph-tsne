@@ -23,23 +23,17 @@ void compute_repulsion_direct(const double *Y, int64_t n, double *Frep, double *
   if (!x || !y || !g) { fprintf(stderr, "direct: out of memory\n"); exit(1); }
   cilk_for (int64_t i = 0; i < n; i++) { x[i] = Y[2 * i]; y[i] = Y[2 * i + 1]; }
 
-  /* Κομμάτια των 64 γραμμών, που κλέβονται ελεύθερα: οι πρώτες γραμμές έχουν πολύ
-   * περισσότερα ζεύγη από τις τελευταίες (n-i-1). */
-  const int64_t gr = 64;
+  /* Κομμάτια των DIRECT_ROWS (64) γραμμών, που κλέβονται ελεύθερα: οι πρώτες γραμμές
+   * έχουν πολύ περισσότερα ζεύγη από τις τελευταίες (n-i-1). Μέσα στο κομμάτι, tiling
+   * (bh.h): τα σημεία σε κομμάτια που μένουν στην L1. */
+  const int64_t gr = DIRECT_ROWS, C = direct_tile(n);
   double cilk_reducer(sum_zero, sum_add) zsum = 0.0;
   #pragma cilk grainsize 1
   cilk_for (int64_t c = 0; c < num_chunks(n, gr); c++) {
     int64_t lo, hi;
     chunk_rows(c, gr, n, &lo, &hi);
     double *gx = g + (size_t)worker_id() * 2 * (size_t)n, *gy = gx + n;
-    double z = 0.0;
-    for (int64_t i = lo; i < hi; i++) {
-      bh_sum_t s = direct_pairs_row(i, x, y, n, gx, gy);
-      gx[i] += s.fx;
-      gy[i] += s.fy;
-      z += s.z;
-    }
-    zsum += z;
+    zsum += direct_pairs_block(lo, hi, C, x, y, n, gx, gy);
   }
   double zt = 2.0 * zsum;                      /* κάθε ζεύγος μετρά και προς τις δύο μεριές */
   cilk_for (int64_t i = 0; i < n; i++) {

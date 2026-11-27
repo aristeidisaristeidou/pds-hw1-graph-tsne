@@ -1,0 +1,7 @@
+env 16:41:35 load=3% power=best ac=1 vmmemWSL=13 state=awake OK
+round 1/3 done 16:44:21
+env 16:44:23 load=6% power=best ac=1 vmmemWSL=13 state=awake OK
+round 2/3 done 16:47:09
+env 16:47:11 load=8% power=best ac=1 vmmemWSL=13 state=awake OK
+round 3/3 done 16:49:57
+env 16:49:59 load=4% power=best ac=1 vmmemWSL=13 state=awake OK
