@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Γράφημα για το «κάτω από ποιο n κερδίζει το ακριβές» (scripts/sweep_crossover.sh).
+
+    python3 scripts/plot_crossover.py results/timings/crossover_<ημ>.csv [figures]
+    PLOT_LANG=el ...    (ετικέτες στα ελληνικά)
+
+Γράφει figures/crossover.pdf: ο λόγος χρόνος ακριβούς / χρόνος Barnes-Hut (κατασκευή + κέντρα +
+walk) ως προς n (τα πρώτα n σημεία του k49_norm_10NN), διάμεσος πάνω στους γύρους. Κάτω από το 1
+κερδίζει το ακριβές. Συνεχής γραμμή 1 thread, διακεκομμένη 15 threads· γκρι το σειριακό. Ίδια
+χρώματα με το scripts/plot_threads.py."""
+import csv
+import os
+import statistics as st
+import sys
+from collections import defaultdict
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+
+LANG = os.environ.get("PLOT_LANG", "en")
+TX = {"en": ("n (first n points of k49_norm_10NN)", "exact time / Barnes-Hut time", "exact faster",
+             "1 thread", "15 threads", "seq (gcc)"),
+      "el": ("n (τα πρώτα n σημεία του k49_norm_10NN)", "χρόνος ακριβούς / χρόνος Barnes-Hut",
+             "ταχύτερο το ακριβές", "1 thread", "15 threads", "σειριακό (gcc)")}[LANG]
+COLOR = {"seq": "#666666", "openmp": "#257de0", "cilk": "#f47230", "pthreads": "#00b894"}
+NAME = {"seq": TX[5], "openmp": "OpenMP", "cilk": "OpenCilk", "pthreads": "Pthreads"}
+
+plt.rcParams.update({"font.size": 8, "legend.fontsize": 7, "axes.spines.top": False,
+                     "axes.spines.right": False, "axes.edgecolor": "#999999", "pdf.fonttype": 42})
+
+D = defaultdict(lambda: defaultdict(list))
+for r in csv.DictReader(open(sys.argv[1])):
+    D[(r["version"], int(r["p"]))][int(r["n"])].append(float(r["direct_over_bh"]))
+out = sys.argv[2] if len(sys.argv) > 2 else "figures"
+os.makedirs(out, exist_ok=True)
+
+fig, ax = plt.subplots(figsize=(3.4, 2.4))
+for (v, p), d in sorted(D.items()):
+    ns = sorted(d)
+    ax.plot(ns, [st.median(d[n]) for n in ns], "-" if p == 1 else "--", color=COLOR[v],
+            lw=1.3, marker="o" if p == 1 else None, ms=2.2, zorder=3)
+ax.axhline(1.0, color="#333333", lw=0.8, zorder=2)
+ax.axhspan(ax.get_ylim()[0] if ax.get_ylim()[0] > 0 else 0.1, 1.0, color="#f2f2f2", zorder=0)
+ax.text(120, 0.75, TX[2], fontsize=6.5, color="#444444")
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.grid(color="#e5e5e5", lw=0.5, zorder=0)
+ax.set_xlabel(TX[0])
+ax.set_ylabel(TX[1])
+handles = [Line2D([], [], color=c, lw=1.3, label=NAME[v]) for v, c in COLOR.items()]
+handles += [Line2D([], [], color="#333333", lw=1.3, ls="-", label=TX[3]),
+            Line2D([], [], color="#333333", lw=1.3, ls="--", label=TX[4])]
+ax.legend(handles=handles, frameon=False, loc="upper left", ncol=2)
+fig.tight_layout()
+suffix = "" if LANG == "en" else "_el"
+fig.savefig(f"{out}/crossover{suffix}.pdf", bbox_inches="tight")
+print(f"wrote {out}/crossover{suffix}.pdf")

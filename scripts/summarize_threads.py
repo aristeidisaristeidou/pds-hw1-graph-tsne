@@ -12,7 +12,9 @@
   - το speedup ως προς το σειριακό του ίδιου compiler και του ίδιου τρόπου (OpenMP, Pthreads ως προς
     seq· Cilk ως προς seq_clang· συμφωνήθηκε 26/11).
 Γραμμές με env_ok = 0 (ο έλεγχος περιβάλλοντος απέτυχε για 60 λεπτά) μετρώνται χωριστά και δεν
-μπαίνουν στους διαμέσους. Με --csv γράφει και τον πίνακα (για τα γραφήματα, scripts/plot_*.py)."""
+μπαίνουν στους διαμέσους. Με --csv γράφει και τον πίνακα (για τα γραφήματα, scripts/plot_*.py).
+Δουλεύει και για το results/timings/ablation_<ημ>.csv (scripts/sweep_ablation.sh: τρόποι base, fuse,
+overlap, opt στα Pthreads· εκεί το speedup βγαίνει nan, γιατί δεν υπάρχει σειριακό σε εκείνο το csv)."""
 import csv
 import statistics as st
 import sys
@@ -51,8 +53,9 @@ graphs = [g for g in ["k49_norm_10NN", "com-Amazon", "coPapersDBLP", "synth1M_w"
 rows = []
 if skipped:
     print(f"({skipped} processes left out: failed or env_ok = 0)\n")
+MODES = [m for m in ["base", "fuse", "overlap", "opt"] if any(k[2] == m for k in summary)]
 for g in graphs:
-    for mode in ["base", "opt"]:
+    for mode in MODES:
         print(f"== {g}, {mode} (ms; speedup vs the sequential of the same compiler and mode)")
         print(f"   {'version':10s} {'p':>3s} {'n':>2s} {'total':>9s} {'range':>17s} {'bad':>3s} {'speedup':>7s}  "
               + " ".join(f"{k:>8s}" for k in PH))
