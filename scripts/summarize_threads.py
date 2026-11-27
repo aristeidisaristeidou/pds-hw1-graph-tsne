@@ -48,7 +48,8 @@ for key, L in R.items():
         **{k: st.median(x[k] for x in L) for k in PH},
     }
 
-graphs = [g for g in ["k49_norm_10NN", "com-Amazon", "coPapersDBLP", "synth1M_w", "synth1M_u"]
+graphs = [g for g in ["k49_norm_10NN", "com-Amazon", "coPapersDBLP", "synth1M_w", "synth1M_u",
+                        "synthR_coPapersDBLP"]
           if any(k[0] == g for k in summary)]
 rows = []
 if skipped:
