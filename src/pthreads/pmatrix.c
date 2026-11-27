@@ -36,8 +36,9 @@ typedef struct {
   const csr_t *G;
   const double *cond, *unif, *Y;
   double scale, *P, *F;
-  const int64_t *first;              /* μόνο οι μετρητές: τα όρια των p μπλοκ */
-  int64_t *cur;                      /* μόνο οι μετρητές: p x n */
+  int nb;                            /* μόνο οι μετρητές: πόσα μπλοκ */
+  const int64_t *first;              /* μόνο οι μετρητές: τα όρια των nb μπλοκ */
+  int64_t *cur;                      /* μόνο οι μετρητές: nb x n */
 } sym_t;
 
 /* Δυαδική αναζήτηση: οποιαδήποτε γραμμή σε οποιοδήποτε thread. Οι εγγραφές του P είναι
@@ -55,43 +56,61 @@ static void search_attract_chunk(int64_t lo, int64_t hi, int t, void *c) {
     prow_symmetrize_search_attract(a->G, i, a->cond, a->unif, a->scale, a->P, 1, a->Y, a->F);
 }
 
-/* Μετρητές: το thread t παίρνει το μπλοκ t (συνεχόμενες γραμμές, με τη σειρά τους). Πρώτα
- * ετοιμάζει τους μετρητές των γραμμών j του μπλοκ του για όλα τα μπλοκ, μετά barrier (οι
- * δικοί του μετρητές γράφτηκαν από όλους), μετά η δουλειά. Ίδιο με το OpenMP. */
-static void cursors_job(int t, void *c) {
+/* Μετρητές, σε nb μπλοκ συνεχόμενων γραμμών (με περίπου ίσα μη μηδενικά), σε δύο par_for πάνω
+ * στα μπλοκ, ένα κομμάτι = ένα μπλοκ:
+ *   1. στήσιμο: για τις γραμμές j του μπλοκ b, ο μετρητής κάθε μπλοκ s (η πρώτη θέση της
+ *      γραμμής j με στήλη >= first[s]), cur[s][j]·
+ *   2. δουλειά: το μπλοκ b, με τη σειρά των γραμμών του, με τους δικούς του μετρητές cur[b].
+ * Το 2 θέλει όλους τους μετρητές του 1 (η γραμμή i διαβάζει μετρητές γραμμών j άλλων μπλοκ): το
+ * τέλος της πρώτης par_for είναι το barrier. Ως 27/11 ήταν μία δουλειά της ομάδας (team_run) με
+ * team_barrier, ακριβώς ένα μπλοκ ανά μέλος: στην επικάλυψη τότε οι βοηθοί της άλλης ομάδας δεν
+ * μπορούσαν να πάρουν μπλοκ, και ο κανόνας διάλεγε δυαδική αναζήτηση όταν υπήρχαν βοηθοί (k49 στα
+ * 4 threads: συμμετρικοποίηση 3,95 ms έναντι 1,59 με μετρητές· results/timings/
+ * overlap_small_p_2026-11-27.txt). Τώρα όποιο thread είναι ελεύθερο παίρνει το επόμενο μπλοκ,
+ * μέλος ή βοηθός, και τα αποτελέσματα είναι ίδια (κάθε στοιχείο του P δεν εξαρτάται από το ποιος
+ * το υπολογίζει). */
+static void cursors_setup_chunk(int64_t lo, int64_t hi, int t, void *c) {
+  (void)t;
   sym_t *a = c;
   const csr_t *G = a->G;
-  int p = team_size(a->T);
+  const int nb = a->nb;
   const int64_t *first = a->first;
-  for (int64_t j = first[t]; j < first[t + 1]; j++) {
-    if (a->unif[j] != 0.0) continue;           /* ομοιόμορφη: κανείς δεν τη χρειάζεται */
-    int64_t k = G->ptr[j], end = G->ptr[j + 1];
-    if (end - k > 4 * p) {                     /* μακριά γραμμή: p δυαδικές αναζητήσεις */
-      for (int s = 0; s < p; s++) {
-        int64_t hi = end;
-        while (k < hi) {
-          int64_t mid = k + (hi - k) / 2;
-          if (G->idx[mid] < first[s]) k = mid + 1;
-          else hi = mid;
+  for (int64_t b = lo; b < hi; b++)
+    for (int64_t j = first[b]; j < first[b + 1]; j++) {
+      if (a->unif[j] != 0.0) continue;           /* ομοιόμορφη: κανείς δεν τη χρειάζεται */
+      int64_t k = G->ptr[j], end = G->ptr[j + 1];
+      if (end - k > 4 * nb) {                    /* μακριά γραμμή: nb δυαδικές αναζητήσεις */
+        for (int s = 0; s < nb; s++) {
+          int64_t h = end;
+          while (k < h) {
+            int64_t mid = k + (h - k) / 2;
+            if (G->idx[mid] < first[s]) k = mid + 1;
+            else h = mid;
+          }
+          a->cur[(size_t)s * G->n + j] = k;
         }
-        a->cur[(size_t)s * G->n + j] = k;
-      }
-    } else {                                   /* κοντή: ένα πέρασμα */
-      for (int s = 0; s < p; s++) {
-        while (k < end && G->idx[k] < first[s]) k++;
-        a->cur[(size_t)s * G->n + j] = k;
+      } else {                                   /* κοντή: ένα πέρασμα */
+        for (int s = 0; s < nb; s++) {
+          while (k < end && G->idx[k] < first[s]) k++;
+          a->cur[(size_t)s * G->n + j] = k;
+        }
       }
     }
+}
+
+static void cursors_work_chunk(int64_t lo, int64_t hi, int t, void *c) {
+  (void)t;
+  sym_t *a = c;
+  const csr_t *G = a->G;
+  for (int64_t b = lo; b < hi; b++) {
+    int64_t *cursor = a->cur + (size_t)b * G->n;
+    if (!a->F)
+      for (int64_t i = a->first[b]; i < a->first[b + 1]; i++)
+        prow_symmetrize(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1);
+    else
+      for (int64_t i = a->first[b]; i < a->first[b + 1]; i++)
+        prow_symmetrize_attract(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1, a->Y, a->F);
   }
-  team_barrier(a->T, t);
-  int64_t *cursor = a->cur + (size_t)t * G->n;
-  if (!a->F)
-    for (int64_t i = first[t]; i < first[t + 1]; i++)
-      prow_symmetrize(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1);
-  else
-    for (int64_t i = first[t]; i < first[t + 1]; i++)
-      prow_symmetrize_attract(G, i, a->cond, a->unif, cursor, a->scale, a->P, 1, a->Y, a->F);
-  _mm_sfence();
 }
 
 static int64_t *CUR;
@@ -115,37 +134,36 @@ static void symmetrize_rows(const csr_t *G, const double *cond, const double *un
                             const double *Y, double *F) {
   team_t *T = team_current();
   int p = team_size(T);
-  sym_t a = {T, G, cond, unif, Y, 1.0 / (2.0 * (double)G->n), P, F, NULL, NULL};
+  sym_t a = {T, G, cond, unif, Y, 1.0 / (2.0 * (double)G->n), P, F, 0, NULL, NULL};
 
   for (int t = 0; t < p; t++) { team_slot(T, t)[0] = 0; team_slot(T, t)[1] = 0; }
   par_static(T, G->n, count_chunk, &a);
   double rows = 0, degrees = 0;
   for (int t = 0; t < p; t++) { rows += team_slot(T, t)[0]; degrees += team_slot(T, t)[1]; }
 
-  /* Ο κανόνας με όσα threads μπορεί να έχει τώρα ο βρόχος: στην επικάλυψη, αν ο άλλος κλάδος
-   * τελείωσε, βοηθούν και τα threads του, αλλά μόνο σε par_for (δυαδική αναζήτηση), όχι στους
-   * μετρητές, που θέλουν ακριβώς ένα μπλοκ ανά μέλος. Χωρίς επικάλυψη: team_reach = p. */
-  /* Και: αν υπάρχουν βοηθοί (reach > p), πάντα δυαδική αναζήτηση. Οι μετρητές θα τους έκαναν
-   * μόνο τα p μέλη, και οι βοηθοί θα περίμεναν (synth1M_w, 8 threads, kA = 2: reach 8, ο κανόνας
-   * διάλεγε μετρητές με 2 threads, και η επικάλυψη έβγαινε 28% πιο αργή, 27/11). */
-  int reach = team_reach(T);
-  int cursors = reach == p && rows > 0 && degrees >= CURSOR_MIN_USES * (double)p * rows;
+  /* Ο κανόνας με όσα threads μπορεί να έχει τώρα ο βρόχος (team_reach): στην επικάλυψη, αν ο
+   * άλλος κλάδος τελείωσε, και τα δικά του threads, που βοηθούν (και στους μετρητές, αφού γίνονται
+   * με par_for). Τόσα και τα μπλοκ. Χωρίς επικάλυψη: team_reach = p. */
+  int nb = team_reach(T);
+  int cursors = rows > 0 && degrees >= CURSOR_MIN_USES * (double)nb * rows;
   const char *how = getenv("TSNE_SYM");
   if (how && !strcmp(how, "cursors")) cursors = 1;
   if (how && !strcmp(how, "search"))  cursors = 0;
 
   if (cursors) {
-    if ((size_t)p * (size_t)G->n > CURcap) {
+    if ((size_t)nb * (size_t)G->n > CURcap) {
       free(CUR);
-      CURcap = (size_t)p * (size_t)G->n;
+      CURcap = (size_t)nb * (size_t)G->n;
       CUR = malloc(CURcap * sizeof *CUR);
       if (!CUR) { fprintf(stderr, "symmetrize: out of memory\n"); exit(1); }
     }
-    int64_t first[p + 1];
-    nnz_blocks(G, p, first);
+    int64_t first[nb + 1];
+    nnz_blocks(G, nb, first);
+    a.nb = nb;
     a.first = first;
     a.cur = CUR;
-    team_run(T, cursors_job, &a);
+    par_for(T, nb, 1, cursors_setup_chunk, &a, 0);
+    par_for(T, nb, 1, cursors_work_chunk, &a, 1);   /* fence: οι εγγραφές του P είναι non-temporal */
   } else {
     par_for(T, G->n, rows_grain(G, p), F ? search_attract_chunk : search_chunk, &a, 1);
   }

@@ -12,7 +12,8 @@ couple more graphs of about a million nodes, weighted or not»).
                                     να σταματά στο βάθος D)
   synth1M_u.mat, synth1M_u-Y0.mat   χωρίς βάρη: τυχαίο γράφημα με μέσο βαθμό ~6, σημεία
                                     ομοιόμορφα σε τετράγωνο
-Με --l3test γράφει ΕΠΙΠΛΕΟΝ synth400k_u και synth650k_u (όπως το synth1M_u, με 400.000 και 650.000
+Με --fusetest γράφει ΕΠΙΠΛΕΟΝ τα synthF_* (κανόνας της συγχώνευσης, βλ. παρακάτω· --fusetest-only: μόνο
+αυτά, ~1 λεπτό). Με --l3test γράφει ΕΠΙΠΛΕΟΝ synth400k_u και synth650k_u (όπως το synth1M_u, με 400.000 και 650.000
 κόμβους): για το πότε κερδίζει η συγχώνευση (-fuse), βλ. results/timings/fuse_l3_2026-11-27.txt.
 Ίδια μορφή με τα δοσμένα: A συμμετρικός αραιός (MATLAB double sparse), διαγώνιος μηδέν· Y0 2 x n
 (σε διάταξη MATLAB: x0, y0, x1, y1, ...)· u = 10, theta = 0.5. Δεν υπάρχει -ref.mat: ο driver
@@ -47,6 +48,32 @@ def save(name, A, Y):
     print(f"{name}: n = {A.shape[0]}, nnz = {A.nnz}, βαθμός μέσος {deg.mean():.1f}, "
           f"μέγιστος {deg.max()}, ελάχιστος {deg.min()}")
 
+
+# ---- 4. (--fusetest) για τον κανόνα της συγχώνευσης στα λίγα threads (απόφαση Α, 27/11): τυχαία
+# γραφήματα (άκρα ομοιόμορφα), ίδιο n, μέσος βαθμός d = 4 ... 64, με και χωρίς βάρη (lognormal),
+# ώστε να φανεί ποια μεταβλητή αποφασίζει (p, βαθμός, βάρη). n = 200.000: 24n = 4,8 MB, χωράει
+# στην L3 (ο πρώτος όρος του κανόνα ισχύει)· και n = 50.000 με d = 16 (η κλίμακα του k49). Ονόματα
+# synthF_<n σε χιλιάδες>k_d<d>_<u|w>. Γρήγορο αν τα υπόλοιπα υπάρχουν ήδη: python3 ... --fusetest-only.
+def random_graph(rng_, n, d, weighted):
+    m = n * d // 2                                   # κάθε ακμή μετρά δύο φορές μετά το A + A^T
+    rows = rng_.integers(0, n, m)
+    cols = rng_.integers(0, n, m)
+    vals = rng_.lognormal(0.0, 1.0, m) if weighted else np.ones(m)
+    A = symmetric(rows, cols, vals, n)
+    if not weighted:
+        A.data[:] = 1.0                              # διπλές ακμές: πάλι βάρος 1
+    return A
+
+
+if "--fusetest" in sys.argv or "--fusetest-only" in sys.argv:
+    rng3 = np.random.default_rng(11)
+    sets = [(200_000, d) for d in (4, 8, 16, 32, 64)] + [(50_000, 16)]
+    for n, d in sets:
+        Y = rng3.uniform(-60, 60, size=(n, 2))
+        for w in (False, True):
+            save(f"synthF_{n // 1000}k_d{d}_{'w' if w else 'u'}", random_graph(rng3, n, d, w), Y)
+    if "--fusetest-only" in sys.argv:
+        sys.exit(0)
 
 # ---- 1. Με βάρη, βαριά ουρά ----
 w = (rng.pareto(2.1, N) + 1.0)            # αναμενόμενοι βαθμοί ~ Pareto (εκθέτης 3.1)

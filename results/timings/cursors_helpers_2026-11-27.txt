@@ -1,0 +1,15 @@
+Decision E (27/11): the symmetrization cursors of the Pthreads version as two par_for over the blocks
+(setup, then work; one chunk = one block, nb = team_reach blocks), so that in -overlap the helpers of
+the other team can take blocks too; before, the cursors were one team job with a team_barrier (exactly
+one block per member) and with helpers present the rule fell back to binary search.
+Correctness: beta and Fattr identical bit for bit to seq (gcc) in 120 runs (k49, synth1M_w, com-Amazon,
+coPapersDBLP; p = 1, 2, 3, 4, 8, 15; base, -overlap, -fuse -overlap, TSNE_SYM=cursors).
+
+Old (before E) vs new, cursors_helpers_2026-11-27.csv (4 rounds k49, 3 synth1M_w; -t 5 -noref), total ms:
+k49_norm_10NN  opt (-fuse -overlap):  p=2 33.9 -> 28.1   p=3 23.1 -> 20.6   p=4 19.3 -> 16.2   p=6 13.6 -> 12.2
+                                      p=8 11.5 -> 10.6   p=10-15 equal (+-3%)   p=16 19.5 -> 9.8
+               new opt vs new base: -7% ... +3% at every p (before: +6% ... +36% at p = 2-8)
+synth1M_w      opt: p=4 1056 -> 940 (-11%), p=8 742 -> 672 (-9%); new opt vs new base +1% ... +3%
+Base mode (no overlap), cursors_helpers_base_2026-11-27.csv (k49, 12 rounds alternated, -t 21):
+symmetrize old / new ms: p=2 2.45 / 2.46, p=4 1.91 / 1.95, p=8 1.75 / 1.75, p=15 1.99 / 1.98: the same
+(the 4-round run above had suggested +11% at p=4: noise, ranges 1.47-2.40 in both).
