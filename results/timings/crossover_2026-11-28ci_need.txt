@@ -1,0 +1,7 @@
+cilk 1 13
+cilk 15 10
+openmp 1 10
+openmp 15 10
+pthreads 1 10
+pthreads 15 15
+seq 1 10

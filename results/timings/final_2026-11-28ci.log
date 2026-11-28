@@ -1,0 +1,12 @@
+03:06:51 start (D=2026-11-28ci)
+348 points in 54 units; 27 units need more than 10 runs (extra runs in all: 1848; units at the cap 30: 10)
+05:38:27 threads: stage 1 done
+06:27:28 threads: stage 2 done
+36 points in 9 units; 6 units need more than 10 runs (extra runs in all: 396; units at the cap 30: 2)
+06:44:00 ablation pthreads done
+36 points in 9 units; 5 units need more than 10 runs (extra runs in all: 320; units at the cap 30: 3)
+06:59:23 ablation cilk done
+147 points in 7 units; 2 units need more than 10 runs (extra runs in all: 168; units at the cap 30: 0)
+07:11:50 crossover done
+07:12:47 agreement done
+07:12:59 all done

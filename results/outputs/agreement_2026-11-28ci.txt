@@ -1,0 +1,114 @@
+Agreement of the versions (scripts/make_outputs.sh, parallel versions with 15 threads;
+_opt = -fuse in OpenMP, -fuse -overlap in OpenCilk and Pthreads). Errors as in the assignment:
+beta max|x - y|, Fattr and Frep max|x - y| / max|y|, Z |x - y| / y.
+"=" : bit for bit identical to the base. Synthetic graphs have no reference values.
+
+== k49_norm_10NN
+version        against          beta      Fattr       Frep          Z
+seq            reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+seq            seq_clang           =   7.96e-16   2.46e-16   0.00e+00
+seq_clang      reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+seq_clang      seq                 =   7.96e-16   2.46e-16   0.00e+00
+openmp         reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+openmp         seq                 =          =   1.12e-14   1.11e-14
+openmp         seq_clang           =   7.96e-16   1.12e-14   1.11e-14
+cilk           reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+cilk           seq                 =   1.46e-15   1.12e-14   1.11e-14
+cilk           seq_clang           =   7.79e-16   1.12e-14   1.11e-14
+pthreads       reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+pthreads       seq                 =          =   1.13e-14   1.13e-14
+pthreads       seq_clang           =   7.96e-16   1.14e-14   1.13e-14
+openmp_opt     reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+openmp_opt     seq                 =          =   1.13e-14   1.13e-14
+openmp_opt     seq_clang           =   7.96e-16   1.14e-14   1.13e-14
+cilk_opt       reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+cilk_opt       seq                 =   1.46e-15   1.12e-14   1.11e-14
+cilk_opt       seq_clang           =   7.79e-16   1.12e-14   1.11e-14
+pthreads_opt   reference    1.22e-04   1.29e-05   9.12e-03   5.02e-03
+pthreads_opt   seq                 =          =   1.12e-14   1.11e-14
+pthreads_opt   seq_clang           =   7.96e-16   1.12e-14   1.11e-14
+
+== com-Amazon
+version        against          beta      Fattr       Frep          Z
+seq            reference    0.00e+00   3.44e-15   8.13e-03   4.85e-03
+seq            seq_clang           =   8.60e-16   4.33e-16   0.00e+00
+seq_clang      reference    0.00e+00   4.30e-15   8.13e-03   4.85e-03
+seq_clang      seq                 =   8.60e-16   4.33e-16   0.00e+00
+openmp         reference    0.00e+00   3.44e-15   8.13e-03   4.85e-03
+openmp         seq                 =          =   2.31e-15   2.17e-15
+openmp         seq_clang           =   8.60e-16   2.45e-15   2.17e-15
+cilk           reference    0.00e+00   4.30e-15   8.13e-03   4.85e-03
+cilk           seq                 =   8.60e-16   4.62e-15   4.48e-15
+cilk           seq_clang           =          =   4.47e-15   4.48e-15
+pthreads       reference    0.00e+00   3.44e-15   8.13e-03   4.85e-03
+pthreads       seq                 =          =   2.74e-15   2.69e-15
+pthreads       seq_clang           =   8.60e-16   2.88e-15   2.69e-15
+openmp_opt     reference    0.00e+00   3.44e-15   8.13e-03   4.85e-03
+openmp_opt     seq                 =          =   2.60e-15   2.56e-15
+openmp_opt     seq_clang           =   8.60e-16   2.74e-15   2.56e-15
+cilk_opt       reference    0.00e+00   4.30e-15   8.13e-03   4.85e-03
+cilk_opt       seq                 =   8.60e-16   4.90e-15   4.73e-15
+cilk_opt       seq_clang           =          =   4.76e-15   4.73e-15
+pthreads_opt   reference    0.00e+00   3.44e-15   8.13e-03   4.85e-03
+pthreads_opt   seq                 =          =   2.74e-15   2.69e-15
+pthreads_opt   seq_clang           =   8.60e-16   2.88e-15   2.69e-15
+
+== coPapersDBLP
+version        against          beta      Fattr       Frep          Z
+seq            reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+seq            seq_clang           =   1.87e-15   3.74e-16   0.00e+00
+seq_clang      reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+seq_clang      seq                 =   1.87e-15   3.74e-16   0.00e+00
+openmp         reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+openmp         seq                 =          =   1.93e-14   1.92e-14
+openmp         seq_clang           =   1.87e-15   1.95e-14   1.92e-14
+cilk           reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+cilk           seq                 =   1.87e-15   1.81e-14   1.80e-14
+cilk           seq_clang           =          =   1.80e-14   1.80e-14
+pthreads       reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+pthreads       seq                 =          =   1.78e-14   1.78e-14
+pthreads       seq_clang           =   1.87e-15   1.81e-14   1.78e-14
+openmp_opt     reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+openmp_opt     seq                 =          =   2.10e-14   2.08e-14
+openmp_opt     seq_clang           =   1.87e-15   2.11e-14   2.08e-14
+cilk_opt       reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+cilk_opt       seq                 =   1.87e-15   1.80e-14   1.78e-14
+cilk_opt       seq_clang           =          =   1.78e-14   1.78e-14
+pthreads_opt   reference    0.00e+00   3.92e-15   5.58e-03   3.63e-03
+pthreads_opt   seq                 =          =   1.68e-14   1.67e-14
+pthreads_opt   seq_clang           =   1.87e-15   1.70e-14   1.67e-14
+
+== synth1M_w
+version        against          beta      Fattr       Frep          Z
+seq            seq_clang           =   1.97e-16   3.55e-16   0.00e+00
+seq_clang      seq                 =   1.97e-16   3.55e-16   0.00e+00
+openmp         seq                 =          =   4.00e-14   4.00e-14
+openmp         seq_clang           =   1.97e-16   4.03e-14   4.00e-14
+cilk           seq                 =   1.48e-16   3.98e-14   3.93e-14
+cilk           seq_clang           =   4.93e-17   3.95e-14   3.93e-14
+pthreads       seq                 =          =   4.25e-14   4.24e-14
+pthreads       seq_clang           =   1.97e-16   4.27e-14   4.24e-14
+openmp_opt     seq                 =          =   3.89e-14   3.89e-14
+openmp_opt     seq_clang           =   1.97e-16   3.91e-14   3.89e-14
+cilk_opt       seq                 =   1.48e-16   4.00e-14   3.96e-14
+cilk_opt       seq_clang           =   4.93e-17   3.96e-14   3.96e-14
+pthreads_opt   seq                 =          =   3.36e-14   3.35e-14
+pthreads_opt   seq_clang           =   1.97e-16   3.38e-14   3.35e-14
+
+== synth1M_u
+version        against          beta      Fattr       Frep          Z
+seq            seq_clang           =   1.86e-16   3.58e-16   0.00e+00
+seq_clang      seq                 =   1.86e-16   3.58e-16   0.00e+00
+openmp         seq                 =          =   1.74e-14   1.73e-14
+openmp         seq_clang           =   1.86e-16   1.74e-14   1.73e-14
+cilk           seq                 =   1.86e-16   1.88e-14   1.88e-14
+cilk           seq_clang           =          =   1.88e-14   1.88e-14
+pthreads       seq                 =          =   1.72e-14   1.72e-14
+pthreads       seq_clang           =   1.86e-16   1.72e-14   1.72e-14
+openmp_opt     seq                 =          =   1.76e-14   1.74e-14
+openmp_opt     seq_clang           =   1.86e-16   1.76e-14   1.74e-14
+cilk_opt       seq                 =   1.86e-16   1.86e-14   1.86e-14
+cilk_opt       seq_clang           =          =   1.86e-14   1.86e-14
+pthreads_opt   seq                 =          =   1.63e-14   1.63e-14
+pthreads_opt   seq_clang           =   1.86e-16   1.63e-14   1.63e-14
+
