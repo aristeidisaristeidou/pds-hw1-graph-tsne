@@ -5,19 +5,23 @@
 #   START=5 scripts/sweep_threads.sh      συνέχεια από τον γύρο 5 (π.χ. μετά από διακοπή· γράφει στο
 #                                         ίδιο csv, χωρίς να σβήσει τις γραμμές που υπάρχουν)
 #   ONLY=synth scripts/sweep_threads.sh   μόνο τα συνθετικά (ONLY=real: μόνο τα τρία δοσμένα)
+#   REAL=k49_norm_10NN ONLY=real DAY=... scripts/sweep_threads.sh   μόνο ένα από τα δοσμένα
 #   SYNTH="synthR_coPapersDBLP" ONLY=synth DAY=... scripts/sweep_threads.sh   άλλα συνθετικά
 #
 # Εκδόσεις: seq (gcc), seq_clang (η βάση του Cilk), openmp (GOMP_SPINCOUNT=3000000), cilk, pthreads.
 # Δύο τρόποι (συμφωνήθηκε 26/11): base = φάση μετά φάση· opt = -fuse (ο κανόνας fuse_pays του
-# kernels.h), και στα Pthreads και στο Cilk -fuse -overlap (στο Cilk από 27/11 βράδυ, επικάλυψη μόνο
-# όταν p > φυσικοί πυρήνες: src/cilk/overlap.c). Και τα σειριακά τρέχουν και με τους δύο (η βάση του
-# speedup του opt είναι το σειριακό με -fuse).
+# kernels.h), και στα Pthreads και στο Cilk -fuse -overlap (στο Cilk από 27/11 βράδυ, σε κάθε p:
+# src/cilk/overlap.c). Και τα σειριακά τρέχουν και με τους δύο (η βάση του speedup του opt είναι το
+# σειριακό με -fuse).
 # p = 1 2 3 4 6 8 10 12 14 15 16 24 32 για τις παράλληλες, 1 για τις σειριακές.
 # Γραφήματα και γύροι: τα τρία δοσμένα 8 γύροι στα p = 14, 15, 16 (ο θόρυβος είναι εκεί) και 4 στα
 # υπόλοιπα (και στα σειριακά)· τα δύο συνθετικά στα p = 1, 4, 8, 15, 16, 3 γύροι.
 # Κάθε μέτρηση είναι μία διεργασία: -t 5 (προθέρμανση και 5 εκτελέσεις, διάμεσος) -noref. Ο θόρυβος
 # είναι ανά διεργασία, γι' αυτό οι γύροι· σε κάθε γύρο η σειρά των μετρήσεων είναι μετατοπισμένη
 # (περιστροφή κατά 1/8 της λίστας ανά γύρο), ώστε καμία παραλλαγή να μην είναι πάντα πρώτη.
+# Μετά από κάθε μέτρηση με p > λογικά CPU (24, 32): αναμονή 1 s. Εύρημα της 28/11 (NOTES, «Εύρημα
+# μέτρησης»): μια εκτέλεση με 1 thread αμέσως μετά από 32 threads είναι 10-25% πιο αργή για < 1 s, και
+# στη σειρά της λίστας τα seq / p = 1 ακολουθούν το p = 32 (άγγιξε μόνο το k49, που τελειώνει σε 0,3 s).
 # Πριν από κάθε γράφημα κάθε γύρου: scripts/envcheck.sh (φόρτος < 15%, Best performance, πρίζα,
 # vmmemWSL High, όχι Modern Standby)· αν αποτύχει, αναμονή ανά 30 s ως 60 λεπτά, όλα στο log· αν
 # μείνει κακό, η μέτρηση γίνεται και η στήλη env_ok γράφει 0.
@@ -29,6 +33,8 @@ set -eu
 START=${START:-1}
 SYNTH=${SYNTH:-"synth1M_w synth1M_u"}   # τα συνθετικά (p = 1, 4, 8, 15, 16, 3 γύροι)· π.χ. και synthR_coPapersDBLP
 ONLY=${ONLY:-all}
+REAL=${REAL:-"k49_norm_10NN com-Amazon coPapersDBLP"}   # τα δοσμένα (8 γύροι)
+NCPU=$(nproc)
 VERSIONS=${VERSIONS:-openmp cilk pthreads}   # π.χ. VERSIONS=cilk SEQS=seq_clang: μόνο το Cilk και η βάση του
 SEQS=${SEQS:-seq seq_clang}
 make -s seq seq_clang openmp cilk pthreads
@@ -84,13 +90,14 @@ measure() {   # round graph (στο stdout του: τίποτα· γράφει �
     csv=$(GOMP_SPINCOUNT=3000000 OMP_NUM_THREADS=$p CILK_NWORKERS=$p TSNE_THREADS=$p \
           "./build/tsne_$v" "data/$g" -noref -t 5 $flags | grep '^csv,' || true)
     echo "$r,$v,$mode,$g,$p,$(echo "$csv" | cut -d, -f10-16),$(echo "$csv" | awk -F, '{print $NF}'),$env_ok,$(date +%s)" >> "$out"
+    if [ "$p" -gt "$NCPU" ]; then sleep 1; fi   # βλ. την επικεφαλίδα: όχι μικρό p αμέσως μετά
   done
   echo "round $r: $g done ($nv runs, env_ok=$env_ok, $(date +%H:%M:%S))" | tee -a "$log"
 }
 
 for r in $(seq "$START" 8); do
   if [ "$ONLY" != synth ]; then
-    for g in k49_norm_10NN com-Amazon coPapersDBLP; do
+    for g in $REAL; do
       if [ "$r" -le 4 ]; then measure "$r" "$g" "$ALLP" 1; else measure "$r" "$g" "$NOISYP" 0; fi
     done
   fi
