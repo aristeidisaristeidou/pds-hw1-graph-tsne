@@ -7,7 +7,8 @@
     PLOT_LANG=el python3 scripts/plot_threads.py ...      (ετικέτες στα ελληνικά· προεπιλογή en)
 
 Από τον πίνακα της σύνοψης (διάμεσοι πάνω στις διεργασίες) γράφει στο figures/:
-  total.pdf        απόλυτος συνολικός χρόνος (wall) ως προς p, όλες οι εκδόσεις· συνεχής γραμμή ο
+  total.pdf        απόλυτος συνολικός χρόνος (wall) ως προς p, όλες οι εκδόσεις (με τις κάθετες μπάρες
+                   του 95% διαστήματος του διαμέσου, όταν η σύνοψη το έχει)· συνεχής γραμμή ο
                    βασικός τρόπος (φάση μετά φάση), διακεκομμένη ο βελτιστοποιημένος (-fuse, και
                    στα Pthreads -overlap)· τα σειριακά ως οριζόντιες γκρι γραμμές.
   speedup.pdf      speedup κάθε έκδοσης ως προς το σειριακό του ίδιου compiler και του ίδιου τρόπου
@@ -131,6 +132,10 @@ def fig_lines(S, graphs, what, outfile):
                 ys = [d[p][what] for p in ps]
                 ax.plot(ps, ys, ls, color=COLOR[v], lw=1.4 if mode == "base" else 1.2,
                         marker="o" if mode == "base" else None, ms=2.5, zorder=3)
+                if what == "total" and "ci_lo" in d[ps[0]]:
+                    # το 95% διάστημα του διαμέσου (scripts/ci.py), λεπτή κάθετη μπάρα σε κάθε p
+                    ax.vlines(ps, [d[p]["ci_lo"] for p in ps], [d[p]["ci_hi"] for p in ps],
+                              color=COLOR[v], lw=0.8, alpha=0.7, zorder=2)
                 if mode == "base":
                     ends.append((ps[-1], ys[-1], NAME[v]))
         if what == "total":

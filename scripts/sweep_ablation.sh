@@ -21,8 +21,14 @@
 #   KAS="1 2 3"                     σάρωση του kA (TSNE_OVERLAP_A): κάθε τρόπος με επικάλυψη μία φορά
 #                                   ανά kA < p, με όνομα <τρόπος>_ka<k> (π.χ. opt_ka3)
 #   DAY=<όνομα>                     το όνομα του αρχείου
+#   START=<γύρος>                   συνέχεια στο ίδιο csv (χωρίς να σβηστεί)
+#   NEED=<αρχείο>                   2ο στάδιο (scripts/need_runs.py, κλειδί graph,mode,p, μονάδα graph,p):
+#                                   στον γύρο r μόνο τα σημεία που χρειάζονται >= r εκτελέσεις
+# Η τελευταία στήλη (mean) είναι η μέση τιμή του συνόλου μέσα στη διεργασία (γραμμή csvmean).
 set -eu
 rounds=${1:-8}
+START=${START:-1}
+NEED=${NEED:-}
 VERSION=${VERSION:-pthreads}
 MODES=${MODES:-base fuse overlap opt}
 PS=${PS:-8 15 16}
@@ -39,11 +45,17 @@ make -s "$VERSION"
 day=${DAY:-$(date +%Y-%m-%d)}
 out=results/timings/ablation_$day.csv
 log=results/timings/ablation_$day.log
-if [ -e "$out" ] && [ "${FORCE:-0}" != 1 ]; then
-  echo "$out exists (DAY=<other name>, or FORCE=1 to overwrite)" >&2; exit 1
+if [ "$START" = 1 ]; then
+  if [ -e "$out" ] && [ "${FORCE:-0}" != 1 ]; then
+    echo "$out exists (DAY=<other name>, START=<round>, or FORCE=1 to overwrite)" >&2; exit 1
+  fi
+  echo "round,version,mode,graph,p,beta,sym,attr,build,centers,walk,grad,total,env_ok,time,mean" > "$out"
+  : > "$log"
 fi
-echo "round,version,mode,graph,p,beta,sym,attr,build,centers,walk,grad,total,env_ok,time" > "$out"
-: > "$log"
+declare -A NEEDN=()
+if [ -n "$NEED" ]; then
+  while read -r line; do NEEDN["${line% *}"]=${line##* }; done < "$NEED"
+fi
 
 # Οι μετρήσεις ενός γραφήματος: "τρόπος p kA" (kA = - : ο κανόνας).
 runs_for() {
@@ -60,11 +72,20 @@ runs_for() {
   printf '%s\n' "${runs[@]}"
 }
 
-for r in $(seq 1 "$rounds"); do
+for r in $(seq "$START" "$rounds"); do
   for g in $GRAPHS $SYNTH; do
     ps=$PS
-    for s in $SYNTH; do [ "$g" = "$s" ] && ps=$SYNTH_PS; done
+    for s in $SYNTH; do if [ "$g" = "$s" ]; then ps=$SYNTH_PS; fi; done
     mapfile -t runs < <(runs_for "$ps")
+    if [ -n "$NEED" ]; then      # 2ο στάδιο: μόνο ό,τι χρειάζεται >= r εκτελέσεις
+      keep=()
+      for x in "${runs[@]}"; do
+        read -r mode p ka <<< "$x"
+        if [ "${NEEDN["$g $mode $p"]:-0}" -ge "$r" ]; then keep+=("$x"); fi
+      done
+      if [ ${#keep[@]} -eq 0 ]; then continue; fi
+      runs=("${keep[@]}")
+    fi
     nv=${#runs[@]}
     env_ok=0
     for w in $(seq 1 120); do
@@ -77,8 +98,10 @@ for r in $(seq 1 "$rounds"); do
         base) flags="" ;; fuse) flags="-fuse" ;; overlap) flags="-overlap" ;; opt) flags="-fuse -overlap" ;;
       esac
       kenv=(); [ "$ka" != - ] && kenv=(TSNE_OVERLAP_A="$ka")
-      csv=$(env "${kenv[@]}" $threads=$p ./build/tsne_$VERSION "data/$g" -noref -t 5 $flags | grep '^csv,' || true)
-      echo "$r,$VERSION,$mode,$g,$p,$(echo "$csv" | cut -d, -f10-16),$(echo "$csv" | awk -F, '{print $NF}'),$env_ok,$(date +%s)" >> "$out"
+      res=$(env "${kenv[@]}" $threads=$p ./build/tsne_$VERSION "data/$g" -noref -t 5 $flags | grep -E '^csv(mean)?,' || true)
+      csv=$(echo "$res" | grep '^csv,' || true)
+      mean=$(echo "$res" | grep '^csvmean,' | cut -d, -f2 || true)
+      echo "$r,$VERSION,$mode,$g,$p,$(echo "$csv" | cut -d, -f10-16),$(echo "$csv" | awk -F, '{print $NF}'),$env_ok,$(date +%s),$mean" >> "$out"
     done
     echo "round $r: $g done (env_ok=$env_ok, $(date +%H:%M:%S))" | tee -a "$log"
   done

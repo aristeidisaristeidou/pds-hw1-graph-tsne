@@ -6,6 +6,14 @@
 #                                         ίδιο csv, χωρίς να σβήσει τις γραμμές που υπάρχουν)
 #   ONLY=synth scripts/sweep_threads.sh   μόνο τα συνθετικά (ONLY=real: μόνο τα τρία δοσμένα)
 #   REAL=k49_norm_10NN ONLY=real DAY=... scripts/sweep_threads.sh   μόνο ένα από τα δοσμένα
+#
+# Οι τελικές μετρήσεις με τον κανόνα των δύο σταδίων (28/11, scripts/ci.py, scripts/final_runs.sh):
+#   ROUNDS=10 FULL_ROUNDS=10 SYNTH_ROUNDS=10 DAY=X scripts/sweep_threads.sh             (1ο στάδιο)
+#   python3 scripts/need_runs.py results/timings/threads_X.csv graph,version,mode,p total > need
+#   START=11 ROUNDS=30 FULL_ROUNDS=30 SYNTH_ROUNDS=30 NEED=need DAY=X scripts/sweep_threads.sh
+# Με NEED, στον γύρο r τρέχουν μόνο τα σημεία που χρειάζονται >= r εκτελέσεις, και σε κάθε γράφημα
+# που έχει κάτι να τρέξει και το SENTINEL («seq base 1»): ένα σταθερό σημείο σε όλους τους γύρους,
+# για να φαίνεται αν το μηχάνημα άλλαξε ανάμεσα στα δύο στάδια (ολίσθηση).
 #   SYNTH="synthR_coPapersDBLP" ONLY=synth DAY=... scripts/sweep_threads.sh   άλλα συνθετικά
 #
 # Εκδόσεις: seq (gcc), seq_clang (η βάση του Cilk), openmp (GOMP_SPINCOUNT=3000000), cilk, pthreads.
@@ -27,10 +35,17 @@
 # μείνει κακό, η μέτρηση γίνεται και η στήλη env_ok γράφει 0.
 #
 # Γράφει results/timings/threads_<ημ/νία>.csv (μία γραμμή ανά διεργασία, οι διάμεσοι των φάσεων σε
-# ms, όπως η γραμμή csv του driver, και η ώρα σε δευτερόλεπτα από το 1970: έτσι φαίνεται αν μια
-# μέτρηση κόπηκε από ύπνο) και .log. Σύνοψη: scripts/summarize_threads.py.
+# ms, όπως η γραμμή csv του driver, η ώρα σε δευτερόλεπτα από το 1970: έτσι φαίνεται αν μια
+# μέτρηση κόπηκε από ύπνο, και η μέση τιμή του συνόλου μέσα στη διεργασία, γραμμή csvmean του
+# driver) και .log. Ένα υπάρχον csv δεν ξαναγράφεται από την αρχή χωρίς FORCE=1. Σύνοψη:
+# scripts/summarize_threads.py.
 set -eu
 START=${START:-1}
+ROUNDS=${ROUNDS:-8}            # ο τελευταίος γύρος
+FULL_ROUNDS=${FULL_ROUNDS:-4}  # ως εδώ τα δοσμένα με όλα τα p και τα σειριακά· μετά μόνο NOISYP
+SYNTH_ROUNDS=${SYNTH_ROUNDS:-3}
+NEED=${NEED:-}
+SENTINEL=${SENTINEL:-seq base 1}
 SYNTH=${SYNTH:-"synth1M_w synth1M_u"}   # τα συνθετικά (p = 1, 4, 8, 15, 16, 3 γύροι)· π.χ. και synthR_coPapersDBLP
 ONLY=${ONLY:-all}
 REAL=${REAL:-"k49_norm_10NN com-Amazon coPapersDBLP"}   # τα δοσμένα (8 γύροι)
@@ -41,11 +56,19 @@ make -s seq seq_clang openmp cilk pthreads
 day=${DAY:-$(date +%Y-%m-%d)}
 out=results/timings/threads_$day.csv
 log=results/timings/threads_$day.log
+HEADER="round,version,mode,graph,p,beta,sym,attr,build,centers,walk,grad,total,env_ok,time,mean"
 if [ "$START" = 1 ] && [ "$ONLY" = all ]; then
-  echo "round,version,mode,graph,p,beta,sym,attr,build,centers,walk,grad,total,env_ok,time" > "$out"
+  if [ -e "$out" ] && [ "${FORCE:-0}" != 1 ]; then
+    echo "$out exists (DAY=<other name>, START=<round> to continue, or FORCE=1)" >&2; exit 1
+  fi
+  echo "$HEADER" > "$out"
   : > "$log"
 fi
-[ -f "$out" ] || echo "round,version,mode,graph,p,beta,sym,attr,build,centers,walk,grad,total,env_ok,time" > "$out"
+[ -f "$out" ] || echo "$HEADER" > "$out"
+declare -A NEEDN=()            # «γράφημα έκδοση τρόπος p» -> πόσες εκτελέσεις (scripts/need_runs.py)
+if [ -n "$NEED" ]; then
+  while read -r line; do NEEDN["${line% *}"]=${line##* }; done < "$NEED"
+fi
 
 ALLP="1 2 3 4 6 8 10 12 14 15 16 24 32"
 NOISYP="14 15 16"
@@ -76,6 +99,14 @@ envwait() {
 measure() {   # round graph (στο stdout του: τίποτα· γράφει στο csv)
   local r=$1 g=$2 ps=$3 seqs=$4
   mapfile -t runs < <(plan "$ps" "$seqs")
+  if [ -n "$NEED" ]; then      # 2ο στάδιο: μόνο ό,τι χρειάζεται >= r εκτελέσεις, και το SENTINEL
+    local keep=() x
+    for x in "${runs[@]}"; do
+      if [ "${NEEDN["$g $x"]:-0}" -ge "$r" ] && [ "$x" != "$SENTINEL" ]; then keep+=("$x"); fi
+    done
+    if [ ${#keep[@]} -eq 0 ]; then return 0; fi
+    runs=("$SENTINEL" "${keep[@]}")
+  fi
   local nv=${#runs[@]} off=$(( (r - 1) * ${#runs[@]} / 8 ))
   local env_ok
   env_ok=$(envwait)
@@ -86,24 +117,26 @@ measure() {   # round graph (στο stdout του: τίποτα· γράφει �
       flags="-fuse"
       { [ "$v" = pthreads ] || [ "$v" = cilk ]; } && flags="-fuse -overlap"
     fi
-    local csv
-    csv=$(GOMP_SPINCOUNT=3000000 OMP_NUM_THREADS=$p CILK_NWORKERS=$p TSNE_THREADS=$p \
-          "./build/tsne_$v" "data/$g" -noref -t 5 $flags | grep '^csv,' || true)
-    echo "$r,$v,$mode,$g,$p,$(echo "$csv" | cut -d, -f10-16),$(echo "$csv" | awk -F, '{print $NF}'),$env_ok,$(date +%s)" >> "$out"
+    local res csv mean
+    res=$(GOMP_SPINCOUNT=3000000 OMP_NUM_THREADS=$p CILK_NWORKERS=$p TSNE_THREADS=$p \
+          "./build/tsne_$v" "data/$g" -noref -t 5 $flags | grep -E '^csv(mean)?,' || true)
+    csv=$(echo "$res" | grep '^csv,' || true)
+    mean=$(echo "$res" | grep '^csvmean,' | cut -d, -f2 || true)
+    echo "$r,$v,$mode,$g,$p,$(echo "$csv" | cut -d, -f10-16),$(echo "$csv" | awk -F, '{print $NF}'),$env_ok,$(date +%s),$mean" >> "$out"
     if [ "$p" -gt "$NCPU" ]; then sleep 1; fi   # βλ. την επικεφαλίδα: όχι μικρό p αμέσως μετά
   done
   echo "round $r: $g done ($nv runs, env_ok=$env_ok, $(date +%H:%M:%S))" | tee -a "$log"
 }
 
-for r in $(seq "$START" 8); do
+for r in $(seq "$START" "$ROUNDS"); do
   if [ "$ONLY" != synth ]; then
     for g in $REAL; do
-      if [ "$r" -le 4 ]; then measure "$r" "$g" "$ALLP" 1; else measure "$r" "$g" "$NOISYP" 0; fi
+      if [ "$r" -le "$FULL_ROUNDS" ]; then measure "$r" "$g" "$ALLP" 1; else measure "$r" "$g" "$NOISYP" 0; fi
     done
   fi
-  if [ "$ONLY" != real ] && [ "$r" -le 3 ]; then
+  if [ "$ONLY" != real ] && [ "$r" -le "$SYNTH_ROUNDS" ]; then
     for g in $SYNTH; do
-      [ -f "data/$g.mat" ] && measure "$r" "$g" "$SYNTHP" 1
+      if [ -f "data/$g.mat" ]; then measure "$r" "$g" "$SYNTHP" 1; fi
     done
   fi
 done

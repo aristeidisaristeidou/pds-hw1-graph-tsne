@@ -310,6 +310,14 @@ int main(int argc, char **argv) {
            (long long)nquad, 1e3 * med[T_COND], 1e3 * med[T_SYM], 1e3 * med[T_ATTR],
            1e3 * med[T_BUILD], 1e3 * med[T_CENTERS], 1e3 * med[T_WALK], 1e3 * med[T_GRAD],
            err_F, err_Z, fuse, overlap, 1e3 * tot_med);
+    /* Και η μέση τιμή του συνολικού χρόνου, σε δική της γραμμή (η «csv» μένει ίδια, γιατί τα
+     * scripts παίρνουν τον διάμεσο ως τελευταία στήλη της). Ο διάμεσος λέει πόσο κάνει συνήθως
+     * ένα gradient· η μέση τιμή είναι αυτό που πληρώνει ένας πλήρης t-SNE, που επαναλαμβάνει
+     * τα βήματα 2-4 ~1000 φορές στην ίδια διεργασία: μετράνε και οι αργές επαναλήψεις (π.χ. στα
+     * 16 threads, όπου μια αργή κατάσταση κρατά πολλές επαναλήψεις· NOTES, 28/11). */
+    double tot_sum = 0.0;
+    for (int k = 0; k < reps; k++) tot_sum += totals[k];
+    printf("csvmean,%.4f\n", 1e3 * tot_sum / reps);
   }
 
   if (adaptive) atree_free(&r.at); else ftree_free(&r.ft);
