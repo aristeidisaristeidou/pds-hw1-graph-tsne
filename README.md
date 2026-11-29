@@ -69,6 +69,7 @@ report.
 | `prototypes/` | Throwaway programs that measured alternatives before a choice, with their printed results (`*.txt`, `*.csv`); copied from outside the repository (one small fix, noted there). Their own `README.md` says what each measured and against which commit it was built. |
 | `report/` | The report (`report.tex`, `report.pdf`), and `numbers_inventory.md`, a check of every number of the report against its data file (in Greek). |
 | `slides/` | The presentation. |
+| `EXPERIMENTS.md` | Every experiment behind a number of the report ([E1]–[E27]): the question, the baseline, the inputs, the result, and the data file and script. |
 | `NOTES.md` | The work journal: bugs, design decisions and the measurements behind them, the prediction for `coPapersDBLP`, and how the AI assistant was used and what it got wrong. |
 | `CLAUDE.md` | The working state kept for the AI assistant (in Greek). |
 

@@ -169,7 +169,11 @@ bold στην ίδια γραμμή (επιλογή του χρήστη). Ορα
      βράδυ): `report/numbers_inventory.md`.** Μέρος Α: 20 ευρήματα που αλλάζουν το report (6 λάθη σε νούμερα, 14
      στη διατύπωση) και οι βάσεις που λείπουν. Μέρος Β: κάθε νούμερο με πηγή και κατάσταση. Μέρος Γ: τα E1–E27
      για το `EXPERIMENTS.md`. Morton και quads βρέθηκαν στο ιστορικό του `CLAUDE.md` (`93542cb`, `77d55f4`).
-     Περιμένει τον χρήστη για τις διορθώσεις του Α·
+     **Ο χρήστης ενέκρινε (29/11 βράδυ) και τα τρία: όλες οι διορθώσεις του Α, το «34 of 36» με το κριτήριο που
+     μετρήθηκε, και script του repo για τα νούμερα της πρόχειρης Python. Έγιναν (`5eb114c`):** τα πρωτότυπα στο
+     `prototypes/` (41 αρχεία, ένα guard στο `sym_rule_eval.py`)· `scripts/report_numbers.py` (E1–E18, ~4 s)·
+     οι 21 διορθώσεις στο report (η 21η: η αναρίθμηση στον optimized είναι 19–32% πιο αργή)· README (Table 1,
+     δομή). Report ακόμα 5 σελίδες·
   2. `EXPERIMENTS.md` και τα πρωτότυπα στο repo·
   3. `TECHNIQUES.md`·
   4. links και [E#] στο report, και η βάση σύγκρισης στο κείμενο·
@@ -283,7 +287,9 @@ bold στην ίδια γραμμή (επιλογή του χρήστη). Ορα
    - Εργαλείο: `git filter-repo --mailmap` (να εγκατασταθεί) ή `git filter-branch`.
    - Οι ημερομηνίες και η σειρά μένουν. Απόδειξη της πρόβλεψης: `4f3e611` 20/11 15:51:36, η μέτρηση `bed880f`
      15:53:43.
-   - Μετά, διόρθωση των κωδικών των commits στο NOTES / CLAUDE.md από τον πίνακα παλιός → νέος.
+   - Μετά, διόρθωση των κωδικών των commits από τον πίνακα παλιός → νέος, **σε όλα τα αρχεία που τους αναφέρουν:**
+     NOTES.md, CLAUDE.md, EXPERIMENTS.md, prototypes/README.md (στήλη «Built against»), σχόλια των prototypes,
+     `results/timings/prediction_coPapersDBLP.csv` (`grep -rn` για κάθε παλιό κωδικό).
 3. Απόφαση του χρήστη: μένει το `CLAUDE.md` στο public repo; Το `NOTES.md` μένει (το παραπέμπει το report).
 4. Force push στο private repo· έλεγχος στο GitHub (README, links προς `TECHNIQUES.md` / `EXPERIMENTS.md`, αρχεία).
 5. Ο χρήστης υποβάλλει το link και κάνει το repo public μετά την προθεσμία.

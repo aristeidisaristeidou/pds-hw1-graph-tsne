@@ -111,7 +111,8 @@ centers of mass are summed from the leaves up. The four children of a cell are s
 walk tests all four with one AVX2 operation. A leaf capacity of 32 is as fast as 16, and 64 is slower. A fixed
 grid is as fast as the adaptive tree on the three graphs, but much slower when points crowd together. With 10\%
 of the points of \g{com-Amazon} moved into a small blob, the sequential walk took 644\,ms on the fixed grid and
-290\,ms on the adaptive tree ($2.2\times$). On a million synthetic points with a blob, the whole repulsion took
+290\,ms on the adaptive tree ($2.2\times$). On three shifted copies of these points (a million points, again with
+a blob), the whole repulsion took
 4,297 against 1,026\,ms sequentially ($4.2\times$), and 685 against 144\,ms with 16 threads ($4.8\times$). So we
 kept the adaptive tree.
 
@@ -263,8 +264,8 @@ only 5.0$\times$.
 
 \head{15 or 16 threads:} When all 16 hardware threads are busy, any background activity of Windows delays one of
 our threads, and the others wait for it at the next barrier. Of the 5,413 processes, 8 took more than twice the
-median of their point. Seven of them ran at 16 threads, and seven ran while the checks between rounds were often
-finding Windows busy (load above 15\%), so we attribute them to its background tasks. Such processes barely move
+median of their point. Seven of them ran at 16 threads, and seven ran within two minutes of a check between
+rounds that found Windows busy (load above 15\%), so we attribute them to its background tasks. Such processes barely move
 the median, but they raise the mean\footnote{\g{coPapersDBLP}, OpenMP, optimized, 16 threads: median 96.4\,ms, mean 114.2\,ms (100.6 without the
 one process that was hit, of 28); at 15 threads, 92.9 and 94.6\,ms. \g{k49\_norm\_10NN}, Pthreads, optimized, 16
 threads: median 8.21\,ms, mean 11.71\,ms (10.77 without the 4 processes that were hit); at 15 threads, 6.98 and
