@@ -1,0 +1,15 @@
+data/com-Amazon: n = 334863, nnz = 1851744, u = 10, theta = 0.5
+phase 1 (P)
+  uniform rows (beta = 0) : 334863 (reference: 334863)
+  max |beta - beta_ref|   : 0.000e+00
+  sum(P) - 1              : -6.560e-13
+  max |p_ij - p_ji|       : 0.000e+00
+phase 2 (attraction)
+  max |F - F_ref| / max |F_ref| : 3.441e-15
+phases 3-5 (repulsion): adaptive tree, m = 16, D = 16, 16484 quads
+  max |F - F_ref| / max |F_ref| : 8.130e-03
+  |Z - Z_ref| / Z_ref           : 4.846e-03
+  Z                             : 7.4552255997e+09
+gradient 4 (F_attr - F_rep)
+  max |g|                       : 4.025139e-06
+saved beta, Fattr, Frep, Z in results/outputs/seq/com-Amazon.*

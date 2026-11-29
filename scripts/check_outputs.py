@@ -52,8 +52,11 @@ def errors(x, ref):
 def main():
     directory = sys.argv[1] if len(sys.argv) > 1 else "results/outputs"
     other = sys.argv[2] if len(sys.argv) > 2 else None
-    graphs = sorted(os.path.basename(p)[: -len(".Z.txt")]
-                    for p in glob.glob(os.path.join(directory, "*.Z.txt")))
+    # Μόνο όσα γραφήματα έχουν τιμές αναφοράς (τα συνθετικά δεν έχουν: εκεί ο έλεγχος είναι η συμφωνία
+    # των εκδόσεων, scripts/agreement.py).
+    graphs = sorted(g for g in (os.path.basename(p)[: -len(".Z.txt")]
+                                for p in glob.glob(os.path.join(directory, "*.Z.txt")))
+                    if os.path.exists(f"data/{g}-ref.mat"))
     if not graphs:
         sys.exit(f"no results in {directory}")
     print(f"{'graph':16s} {'against':10s} {'beta':>10s} {'Fattr':>10s} {'Frep':>10s} {'Z':>10s}")

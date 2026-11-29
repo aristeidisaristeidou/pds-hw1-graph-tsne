@@ -1,343 +1,231 @@
-# Parallel & Distributed Computer Systems 2026
-# Homework 1
-# Seeing a Graph: t-SNE with Barnes–Hut
+# Graph t-SNE gradient with Barnes–Hut: sequential, OpenMP, OpenCilk and Pthreads
 
-## Deadline: Monday, November 30, 2026, 23:59
+**Aristeidis Aristeidou** — PDS 2026 (AUTh), Homework 1. The assignment is in [ASSIGNMENT.md](ASSIGNMENT.md);
+the report is [report/report.pdf](report/report.pdf).
 
-![MNIST: 70,000 handwritten digits, each a node of a graph linking it to the 100 most similar images. Left: the embedding computed by t-SNE in the plane; nobody told it the digits. Right: the same points, colored by digit. Top: perplexity u = 30; bottom: u = 10.](figures/mnist-embedding.png)
+The program computes one gradient of t-SNE, $4(F^{\mathrm{attr}} - F^{\mathrm{rep}})$, for a large sparse
+graph, at a given state $Y_0$. In four phases:
 
-A graph with a million nodes cannot be drawn by hand. *t-distributed
-stochastic neighbor embedding* (t-SNE) places each node $i$ at a point
-$y_i$ in the plane, so that nodes that are strongly connected end up close
-and the rest are pushed apart. Groups of the graph nodes become islands you can see.
-The figure above shows it on the MNIST digits. Look at the left panels
-first: the islands appear before we color them.
+1. $P$: a $\beta_i$ per row by bisection, then the symmetrization;
+2. the attraction, a sparse × dense product;
+3. the repulsion, with our own adaptive quadtree and a Barnes–Hut walk;
+4. the gradient.
 
-We draw only the points; the edges would hide them. Here they are once,
-for each digit its 10 nearest neighbors: within a digit in its color,
-across digits in gray. Some neighbors are other digits (a 4 that looks
-like a 9), but 97.5% of the edges stay within the digit. The neighbors
-of a node mostly agree with each other, and that is why t-SNE can pull
-each group together into an island.
+There are four versions of the same computation: sequential, OpenMP, OpenCilk and Pthreads. They agree:
+- $\beta$ is identical to the last bit;
+- $F^{\mathrm{attr}}$ is identical among the versions built with the same compiler, except one unit in the
+  last place on two graphs, and within $2\cdot10^{-15}$ between gcc and clang;
+- $F^{\mathrm{rep}}$ and $Z$ agree within $4.3\cdot10^{-14}$.
 
-![The final MNIST embedding (u = 30) with each digit's 10 nearest neighbors: 682,755 edges within a digit (colored), 17,245 across digits (gray).](figures/mnist-edges.png)
+![t-SNE of k49_norm_10NN: the given Y0, and after 500 more iterations with our gradient](figures/embedding_k49_norm_10NN.png)
 
-t-SNE pictures are easy to misread: sizes of islands and distances
-between them often mean little. Play with the interactive examples of
-[3] to see what t-SNE shows and what it does not.
+*Optional part of the assignment: `k49_norm_10NN` coloured by its 49 classes. Left: the given $Y_0$. Right:
+after 500 more t-SNE iterations with our gradient (`scripts/embed.c`).*
 
-In this homework you will compute the heart of t-SNE, one gradient of its
-objective, in parallel, for large sparse graphs. The work splits into a
-sparse part, a sparse matrix times a dense matrix, and a dense part,
-interactions among all pairs of nodes, that a quadtree and the
-Barnes–Hut approximation [2] reduce from $O(n^2)$ to about $O(n \log n)$.
-We follow van der Maaten [1].
+## Results at a glance
 
-## The problem
+AMD Ryzen 9 5900HX (8 cores, 16 hardware threads), WSL2, gcc 13.3 and OpenCilk 3.0, `-O3 -march=native`.
+Median total time with 15 threads in optimized mode (ms), and the speedup over the sequential gcc version:
 
-### From the graph to probabilities
-
-The input is an undirected graph $G(V, E)$ with $n$ nodes and a sparse,
-symmetric, nonnegative adjacency matrix $W$ with zero diagonal: $w_{ij} > 0$
-is the *affinity* of nodes $i$ and $j$ (larger means more similar; it is
-not a distance). Unweighted graphs have $w_{ij} = 1$ on every edge.
-
-For each node $i$, with $d_i$ neighbors, define the conditional
-probabilities over its neighbors
-$$
-p_{j|i} = \frac{w_{ij}^{\beta_i}}{\sum_{k} w_{ik}^{\beta_i}}, \qquad (i, j) \in E,
-$$
-where the exponent $\beta_i \ge 0$ is chosen so that the row has
-*perplexity* $\min(u, d_i)$:
-$$
-H_i = -\sum_j p_{j|i} \log p_{j|i} = \log \min(u, d_i).
-$$
-$\beta_i$ is a *local scale*: it sharpens the weights of node $i$ until
-the node has about $u$ effective neighbors. The entropy decreases as
-$\beta_i$ grows, so $\beta_i$ is found by bisection, independently for
-every node: stop when $|H_i - \log \min(u, d_i)| < 10^{-5}$, or after a
-fixed number of steps. If all weights of node $i$ are equal, or
-$u \ge d_i$, the row is uniform, $p_{j|i} = 1/d_i$. To avoid overflow, compute
-$(w_{ij}/\max_k w_{ik})^{\beta_i}$; the ratio is the same. Finally,
-symmetrize:
-$$
-p_{ij} = \frac{p_{j|i} + p_{i|j}}{2n}.
-$$
-$P$ has the sparsity pattern of $W$, is symmetric, and sums to 1. It is
-computed **once**.
-
-### The embedding and the objective
-
-For points $y_1, \ldots, y_n$ in the plane (a $2 \times n$ matrix $Y$), the
-heavy-tailed Student-t kernel defines
-$$
-q_{ij} = \frac{(1 + \|y_i - y_j\|^2)^{-1}}{Z}, \qquad
-Z = \sum_{k \ne l} (1 + \|y_k - y_l\|^2)^{-1}.
-$$
-Note that $Q$ is dense: every pair of points interacts. t-SNE finds $Y$
-that minimizes the Kullback–Leibler divergence
-$$
-C(Y) = \mathrm{KL}(P \,\|\, Q) = \sum_{i \ne j} p_{ij} \log \frac{p_{ij}}{q_{ij}}.
-$$
-
-### The gradient
-
-Write $d_{ij}^2 = \|y_i - y_j\|^2$. Since $\log q_{ij} = -\log(1 + d_{ij}^2) - \log Z$
-and $\sum p_{ij} = 1$,
-$$
-C = \sum_{i \ne j} p_{ij} \log p_{ij} + \sum_{i \ne j} p_{ij} \log(1 + d_{ij}^2) + \log Z.
-$$
-The first sum does not depend on $Y$. In the second, $y_i$ appears in the
-terms $(i, j)$ and $(j, i)$, so its derivative is
-$4 \sum_j p_{ij} (1 + d_{ij}^2)^{-1} (y_i - y_j)$. For the last,
-$\partial \log Z / \partial y_i = (1/Z)\, \partial Z / \partial y_i$, with
-$\partial Z / \partial y_i = -4 \sum_j (1 + d_{ij}^2)^{-2} (y_i - y_j)$
-(again from the terms $(i, j)$ and $(j, i)$). Together,
-$$
-\frac{\partial C}{\partial y_i}
-= 4 \sum_{j} (p_{ij} - q_{ij}) (1 + d_{ij}^2)^{-1} (y_i - y_j)
-= 4 \left( F^{\mathrm{attr}}_i - F^{\mathrm{rep}}_i \right),
-$$
-an attractive force along the edges and a repulsive force among all pairs:
-$$
-F^{\mathrm{attr}}_i = \sum_{j : (i,j) \in E} p_{ij} (1 + d_{ij}^2)^{-1} (y_i - y_j),
-\qquad
-F^{\mathrm{rep}}_i = \frac{1}{Z} \sum_{j \ne i} (1 + d_{ij}^2)^{-2} (y_i - y_j).
-$$
-
-**Attraction: a sparse × dense product.** With the sparse matrix
-$A_{ij} = p_{ij}(1 + d_{ij}^2)^{-1}$ (pattern of $P$) and its row sums on a
-diagonal $D$, $F^{\mathrm{attr}} = Y (D - A)$, that is,
-$(D - A)\, Y^{\mathsf{T}}$: one product of a sparse $n \times n$ matrix
-with a dense $n \times 2$ matrix, where the entries of
-$A$ are computed on the fly from $P$ and $Y$. Its cost is $O(\mathrm{nnz}(P))$.
-
-**Repulsion: a quadtree and Barnes–Hut.** Computed directly,
-$F^{\mathrm{rep}}$ and $Z$ cost $O(n^2)$: $10^{12}$ pairs for a million
-nodes. Barnes–Hut [2], as used in [1, Sec. 4.2], puts the points in a quadtree, whose
-cells are squares split into four quadrants down to cells with few
-points; each cell keeps the number of its points $N_{\mathrm{cell}}$ and
-their center of mass $y_{\mathrm{cell}}$. For each point $y_i$, walk the
-tree from the root. If a cell satisfies
-$$
-\frac{r_{\mathrm{cell}}}{\|y_i - y_{\mathrm{cell}}\|} < \theta,
-$$
-with $r_{\mathrm{cell}}$ the length of the cell's diagonal (use the
-diagonal, as written here; some implementations use half the side,
-which accepts larger cells and gives larger errors), all its points act as one:
-the cell adds $N_{\mathrm{cell}}(1 + d^2)^{-2}(y_i - y_{\mathrm{cell}})$
-to the unnormalized repulsion and $N_{\mathrm{cell}}(1 + d^2)^{-1}$ to $Z$,
-where $d = \|y_i - y_{\mathrm{cell}}\|$. Otherwise, open the cell and visit
-its children. At a leaf, add its points one by one (except $y_i$ itself).
-Both sums are accumulated in the same walk; divide by $Z$ at the end.
-
-### The two parameters
-
-- **$u$, the perplexity**, about how many neighbors each node listens to.
-  It changes $P$, not its pattern, and so the picture, not the cost (see
-  the figure: compare $u = 30$ and $u = 10$). In unweighted graphs it
-  does nothing: every row is uniform.
-- **$\theta$, the opening angle**, trades accuracy for speed: $\theta = 0$
-  opens every cell (the exact $O(n^2)$ sum); larger $\theta$ accepts
-  bigger, closer cells.
-
-For this homework, **$u = 10$ and $\theta = 0.5$**.
-
-### Which quadtree
-
-The tree is yours to design. Two choices, both fine:
-
-- **Adaptive.** Split a cell only while it holds more than $m$ points
-  (its *leaf capacity*). The tree follows the points: deep where they
-  are dense, shallow where they are sparse.
-- **Fixed depth.** Cut the bounding square into a $2^L \times 2^L$ grid
-  of leaves and keep every level: a full tree whose level $l$ is a
-  dense array of $4^l$ cells. Building it is a counting sort of the
-  points by leaf, then sums of four children per cell, level by level:
-  simple, and easy to parallelize.
-
-Either way, the size of the leaves decides the time. Leaves of a few
-points mean a deep tree with many cells to visit; leaves of hundreds of
-points mean long direct sums. In our tests on MNIST ($n = 70{,}000$), a
-fixed grid of $8 \times 8$ was barely faster than the direct $O(n^2)$
-sum and $16 \times 16$ only twice as fast, while $128 \times 128$ (about 8 points per occupied
-leaf) was over 20 times faster, slightly faster than an adaptive tree
-with leaves of at most 16 points. Clustered points crowd the cells of a
-fixed grid, which an adaptive tree avoids. Report the leaf capacity
-$m$ or the depth $L$ you chose, and the measurements that justify it.
-
-## The data
-
-We provide three graphs from the [SuiteSparse Matrix
-Collection](https://sparse.tamu.edu), each its largest connected component,
-without self-loops:
-
-| graph | nodes | edges | degree min / median / max | weights | labels |
+| | `k49_norm_10NN` | `com-Amazon` | `coPapersDBLP` | `synth1M_w` | `synth1M_u` |
 |---|---|---|---|---|---|
-| `k49_norm_10NN` | 38,547 | 309,079 | 10 / 14 / 551 | real | 49 classes, 0–48 |
-| `com-Amazon` | 334,863 | 925,872 | 1 / 4 / 549 | 1 | communities, 5% of nodes (0: none) |
-| `coPapersDBLP` | 540,486 | 15,245,729 | 1 / 34 / 3,299 | 1 | none |
+| sequential (gcc) | 56.1 | 272 | 546 | 2374 | 921 |
+| OpenMP   | 8.65 (6.5×) | 38.5 (7.1×) | 92.9 (5.9×) | 409 (5.8×) | 143 (6.4×) |
+| OpenCilk | 8.79 (6.4×) | 39.5 (6.9×) | 86.8 (6.3×) | 398 (6.0×) | 141 (6.5×) |
+| Pthreads | 6.98 (8.0×) | 38.7 (7.0×) | 84.4 (6.5×) | 366 (6.5×) | 148 (6.2×) |
 
-Each graph comes in a MATLAB file (`.mat`, version 7.3, compressed) with
-the sparse matrix `A` ($W$ above) and a vector `label`, only for
-coloring pictures: the class for `k49_norm_10NN`; for `com-Amazon`, one
-of its top communities, or 0 for the 95% of nodes in none.
+Errors against the reference results, the same in all four versions:
 
-**Getting started.** On [github.com/AUTh-CSAL/graph-t-sne](https://github.com/AUTh-CSAL/graph-t-sne),
-click *Use this template* to make your own repository, then open it in a
-GitHub Codespace: the codespace installs gcc,
-[OpenCilk](https://www.opencilk.org), and
-[matio](https://github.com/tbeu/matio). The data are in `data/`. On your
-own Ubuntu 24.04 machine (or WSL), clone your repository and run
-`bash env/setup.sh`. On macOS, install `libmatio` with
-[Homebrew](https://brew.sh) and OpenCilk's macOS release from
-[opencilk.org](https://www.opencilk.org); use Homebrew's `gcc` (or
-`libomp` with Apple's `clang`) for OpenMP. `starter/` has a small C reader for the data
-(`data.h`) and a program that prints a summary of a graph:
-`./starter/readdata data/k49_norm_10NN`. Use it, or convert the data
-once to a format of your choice.
+| | `k49_norm_10NN` | `com-Amazon` | `coPapersDBLP` |
+|---|---|---|---|
+| $\beta$: max abs. error | 1.2e-4 | 0 | 0 |
+| $F^{\mathrm{attr}}$: max\|x − ref\| / max\|ref\| | 1.3e-5 | 3.4e-15 | 3.9e-15 |
+| $F^{\mathrm{rep}}$: max\|x − ref\| / max\|ref\| | 9.1e-3 | 8.1e-3 | 5.6e-3 |
+| $Z$: relative error | 5.0e-3 | 4.8e-3 | 3.6e-3 |
 
-For each graph we also give the state $Y_0$ at which you compute the
-gradient: `<graph>-Y0.mat` holds `Y0`, a $2 \times n$ matrix (in memory,
-column $i$ holds the two coordinates of $y_i$), and the parameters `u`
-and `theta`. $Y_0$ is the state of a full t-SNE run after 300
-iterations; compute the plain gradient above at it (t-SNE's early
-iterations multiply $P$ by a constant, the *early exaggeration* of [1];
-not here).
+On `k49_norm_10NN`, the exact $O(n^2)$ sum is faster than Barnes–Hut only below $n \approx 1{,}400$–$1{,}800$
+points. On all 38,547 points Barnes–Hut is 13× faster sequentially and 15× faster with 15 threads. The
+analysis (what limits each phase, 15 or 16 threads, the prediction for `coPapersDBLP`, a bug) is in the
+report.
 
-To check your results, `<graph>-ref.mat` holds our $\beta$ (0 where the row is uniform), $F^{\mathrm{attr}}$,
-$F^{\mathrm{rep}}$, and $Z$ at $Y_0$; the repulsion and $Z$ were
-computed with Barnes–Hut at $\theta = 0.1$, close to exact. Your
-$\beta$ and $F^{\mathrm{attr}}$ should agree with ours to about $10^{-4}$
-for `k49_norm_10NN` (each $\beta_i$ is found only to the bisection
-tolerance) and to round-off for the unweighted graphs. For
-$F^{\mathrm{rep}}$, report the error
-$\max |x - x_{\mathrm{ref}}| / \max |x_{\mathrm{ref}}|$, and for $Z$ the
-relative error $|Z - Z_{\mathrm{ref}}| / Z_{\mathrm{ref}}$; at
-$\theta = 0.5$ expect around $10^{-2}$ or less. A wrong cell
-size, a forgotten self-interaction, or a wrong normalization gives errors
-near 1.
+## Repository layout
 
-**We may ask you to run a couple more graphs of about a million
-nodes**, weighted or not, so do not tune your code just to these three.
+| Path | What it is |
+|---|---|
+| `src/common/` | Code shared by all versions: the driver (`main.c`), the declarations (`tsne.h`), the per-row kernels (`kernels.h`), the quadtree geometry, Morton keys and walk of one point (`bh.h`), the bisection for $\beta$ (`bisect.c`), the radix sort (`radix.h`), the checks against the reference (`check.c`), saving the results (`output.c`). |
+| `src/seq/` | Sequential version: one file per phase (`pmatrix.c`, `attraction.c`, `tree_adaptive.c`, `walk.c`, `gradient.c`, `direct.c`), plus the fixed-depth tree (`tree_fixed.c`, sequential only). |
+| `src/openmp/` | OpenMP version: the same files, and `split.h`, the rule for the chunk sizes. |
+| `src/cilk/` | OpenCilk version: the same files, `grain.h` (chunks, `capped_for`), `sum.h` (reducer), `overlap.c` (the two branches at the same time). |
+| `src/pthreads/` | Pthreads version: the same files, `pool.c` / `pool.h` (our thread pool with teams, `par_for`), `grain.h`, `overlap.c`. |
+| `starter/` | The reader of the `.mat` files, from the course template. |
+| `data/` | The three graphs, their $Y_0$ and the reference results (`*.mat`, from the template). Synthetic graphs are generated here and are not in git. |
+| `scripts/` | Measurement sweeps (`sweep_*.sh`, `final_runs.sh`), summaries (`summarize_*.py`), plots (`plot_*.py`), checks (`check_outputs.py`, `agreement.py`), small C programs (`crossover.c`, `embed.c`, `calibrate.c`, `pool_bench.c`, `dump_stages.c`, `test_capped.c`) and helpers (`envcheck.sh`, `ci.py`, `need_runs.py`, `make_synthetic.py`, `make_renumbered.py`). Every script starts with a comment that says what it does and how to run it. |
+| `results/timings/` | Raw timings (`*.csv`, one row per process), logs and summaries. **The data of the report are the files `*_2026-11-28ci*`.** Older files are earlier studies, kept with the decisions they support. |
+| `results/outputs/` | The saved $\beta$, $F^{\mathrm{attr}}$, $F^{\mathrm{rep}}$, $Z$ of the sequential version for the three graphs (`seq/`), and the agreement table of all versions (`agreement_2026-11-28ci.txt`). |
+| `results/profile/` | Per-thread profiles of the Pthreads version (`make pthreads_prof`). |
+| `results/embedding/` | The final $Y$ of the optional picture, for each graph. |
+| `figures/` | The figures of the report (`total.pdf`, `phases_*.pdf`, `crossover.pdf`, …), also in Greek (`*_el.pdf`), and the t-SNE pictures (`embedding_*.png`). |
+| `report/` | The report (`report.tex`, `report.pdf`). |
+| `slides/` | The presentation. |
+| `NOTES.md` | The work journal: bugs, design decisions and the measurements behind them, the prediction for `coPapersDBLP`, and how the AI assistant was used and what it got wrong. |
+| `CLAUDE.md` | The working state kept for the AI assistant (in Greek). |
 
-## What to implement (C/C++)
+## Requirements
 
-1. Read $W$ and compute $P$ (local $\beta_i$ by bisection, then symmetrize).
-2. At $Y_0$, compute $F^{\mathrm{attr}}$ with **your own** sparse ×
-   dense kernel.
-3. Build **your own** quadtree of $Y_0$ (adaptive or fixed depth) and compute $F^{\mathrm{rep}}$
-   and $Z$ by **your own** Barnes–Hut walk.
-4. Assemble the gradient $4(F^{\mathrm{attr}} - F^{\mathrm{rep}})$.
+Ubuntu 24.04 (native or WSL2), or a GitHub Codespace from the course template, with:
 
-You may use libraries to read the files and to store sparse matrices,
-but not for the sparse × dense product, the quadtree, or Barnes–Hut,
-and not t-SNE code.
+- gcc (we used 13.3), for the sequential, OpenMP and Pthreads versions;
+- OpenCilk 3.0 in `/opt/opencilk-3.0.0`, for the OpenCilk version. Another location works with
+  `make CILK_HOME=<path>`;
+- matio (`libmatio-dev`), to read the `.mat` files;
+- Python 3 with numpy, scipy, matplotlib and h5py, for the scripts and the plots;
+- a LaTeX distribution with `latexmk`, only to rebuild the report.
 
-Parallelize the computation in steps 1–4 (not the file reading) with
-[Pthreads](https://hpc-tutorials.llnl.gov/posix/),
-[OpenMP](https://www.openmp.org/specifications/), and
-[OpenCilk](https://www.opencilk.org): three versions, and a sequential
-one to compare against. All four must agree. Save your $\beta$,
-$F^{\mathrm{attr}}$, $F^{\mathrm{rep}}$, and $Z$ for each graph in your
-repository.
+`bash env/setup.sh`, from the template, installs the compilers and matio. The code uses AVX2, so the CPU
+must have it (Intel since 2013, AMD since 2015).
 
-For `k49_norm_10NN`, also compute the repulsion directly, $O(n^2)$, in
-parallel. Is your Barnes–Hut faster? By how much? Below what $n$ is
-the direct sum faster?
+## Build
 
-**Measure each phase separately**: $P$, attraction, quadtree
-construction, centers of mass, the walk. Report run times against the
-number of threads $p$, and across the graphs (against $n$ and the number
-of edges). Explain what limits your speedup in each phase: for example,
-the cost of a row of the sparse product is proportional to the degree,
-and `coPapersDBLP` has nodes of degree 1 and of degree 3,299.
+```bash
+make                # all four versions: build/tsne_seq, build/tsne_openmp, build/tsne_cilk, build/tsne_pthreads
+make seq_clang      # the sequential version with clang: the baseline for the OpenCilk speedup
+make info           # the compilers and flags of each version
+```
 
-Run on any multicore machine you have access to: your laptop, a lab
-machine, or a [GitHub Codespace](https://github.com/features/codespaces)
-(the free monthly quota is counted in core-hours, so develop on 2 cores
-and switch to a machine with more cores, if your quota allows, only for
-the final measurements; one run takes seconds). State the machine in your report: processor, cores, hardware
-threads, memory, compiler and flags.
+All versions use the same flags: `-std=gnu11 -O3 -march=native -ffp-contract=fast -fopenmp-simd`, and
+`-ffast-math` only in `bisect.c` (a vectorized `exp`). Extra programs:
 
-## AI assistants, and what you should take away
+| Target | Program |
+|---|---|
+| `make crossover` | `build/crossover_<version>`: exact $O(n^2)$ against Barnes–Hut for the first $n$ points |
+| `make embed` | `build/embed_<version>`: the optional picture, t-SNE iterations from $Y_0$ |
+| `make calibrate` | `build/calibrate`: memory bandwidth and arithmetic throughput against $p$ |
+| `make pthreads_prof` | `build/tsne_pthreads_prof`: Pthreads with times per thread and phase |
+| `make pool_bench` | `build/pool_bench`: the cost of an empty parallel job, barrier, create/join |
+| `make dump_stages` | `build/dump_stages_<version>`: intermediate results, to find where two versions differ |
 
-Use them: they are part of how software is written today, and a weaker
-submission is not better for having been written without them. But the
-code is not the point of this homework; what you learn is. When you are
-done, you should be able to explain, without notes:
+## Run
 
-- what t-SNE minimizes, and why its gradient splits into an attraction
-  along the edges and a repulsion among all pairs;
-- why the attraction is a sparse × dense product, what it costs, and
-  what limits its speed (memory traffic, rows of very different lengths);
-- how Barnes–Hut trades accuracy for time ($\theta$, the cell
-  criterion, the leaf size), and what it costs to build and walk the tree;
-- how you parallelized each phase in each of the three models, and why
-  each phase scales the way it does on your machine.
+```bash
+./build/tsne_seq data/k49_norm_10NN -t 5                          # sequential
+OMP_NUM_THREADS=15 GOMP_SPINCOUNT=3000000 ./build/tsne_openmp data/coPapersDBLP -t 5 -fuse
+CILK_NWORKERS=15 ./build/tsne_cilk data/com-Amazon -t 5 -fuse -overlap
+TSNE_THREADS=15 ./build/tsne_pthreads data/com-Amazon -t 5 -fuse -overlap
+```
 
-So, besides the code and the measurements:
+The program reads `data/<graph>.mat`, `data/<graph>-Y0.mat` and `data/<graph>-ref.mat`. It first checks the
+results against the reference (the errors above), then times every phase. Options:
 
-1. **Predict, then measure.** From your runs on `k49_norm_10NN` and
-   `com-Amazon`, predict the time of each phase on `coPapersDBLP` before
-   you run it.
-   Report the prediction and the measurement, and explain the difference.
-2. **One bug.** Describe one real bug you hit, a wrong result or a slow
-   code: how you noticed it, how you found it, how you fixed it.
-3. **In class**, we may ask you to change your code on the spot (count
-   the cells each point visits, change how the work is scheduled) and to
-   explain any number in your report.
+| Option | Meaning |
+|---|---|
+| `-t R` | a warm-up run, then `R` timed runs; it prints the median and the minimum of each phase |
+| `-fuse` | symmetrization and attraction in one pass over $P$, when the rule says it pays (all versions) |
+| `-overlap` | Pthreads and OpenCilk only: after $\beta$, the symmetrization and attraction run at the same time as the tree and walk |
+| `-direct` | also the exact $O(n^2)$ repulsion, and its time |
+| `-o dir` | save $\beta$, $F^{\mathrm{attr}}$, $F^{\mathrm{rep}}$, $Z$ in `dir` |
+| `-noref` | no reference file (synthetic graphs) |
+| `-theta x`, `-m k`, `-D d` | the opening angle (default 0.5, from the data), the leaf capacity (16) and the maximum depth (16) |
+| `-tree fixed -L l` | sequential only: the fixed-depth tree with a $2^l \times 2^l$ grid |
 
-## What to submit
+"Optimized mode" in the report is `-fuse` in OpenMP, and `-fuse -overlap` in OpenCilk and Pthreads. The
+number of threads is `OMP_NUM_THREADS`, `CILK_NWORKERS` or `TSNE_THREADS`. Without it, every version uses
+all hardware threads. The last two lines of the output are machine-readable:
 
-- A **4-page report** (PDF): your approach (data structures, how you
-  build the tree and walk it in parallel, how you split the work) and the
-  analysis of your results.
-- A **link to a GitHub repository** with your source code **and the data
-  behind every plot and table** in the report (raw timings, the scripts
-  that make the plots).
-- A **5-slide presentation** to give *LIVE* in class in 4 minutes or less. Be ready to explain any part of your code.
-- This is **individual** work. Cite any external sources you used,
-  including AI assistants: say for what, and what they got wrong that
-  you had to catch.
+```
+csv,<graph>,<n>,<nnz>,<tree>,<L>,<m>,<D>,<quads>,<beta>,<symmetrize>,<attraction>,<build>,<centers>,<walk>,<gradient>,<Frep error>,<Z error>,<fuse>,<overlap>,<total>
+csvmean,<mean total>
+```
 
-### Optional: see the picture
+The `csv` line gives the times in ms, as medians over the `R` runs. The `csvmean` line gives the mean
+total time.
 
-One gradient does not draw anything. If you are curious, iterate from
-$Y_0$: for every point, $y_i \leftarrow y_i + v_i$, with
-$v_i \leftarrow 0.8\, v_i - 200\, \gamma_i\, g_i$, where $g_i$ is its
-gradient and $\gamma_i$ its gain ($\gamma_i + 0.2$ when
-$g_i \cdot v_i < 0$, $0.8\gamma_i$ otherwise, never below 0.01; start
-with $v_i = 0$, $\gamma_i = 1$). A few hundred iterations, then color the
-points by `label`. This is the optimizer of [1, Sec. 5.2] (momentum,
-adaptive step sizes), with one change: [1] adapts a gain for each
-coordinate, x and y separately, and on large graphs with little
-structure that draws a cross along the axes in the early iterations.
-One gain per point does not prefer any direction. (Can you see why the
-cross appears?)
+Environment variables for experiments (without them, the rules described in the report decide):
+`TSNE_GRAIN=rule|<rows>`, `TSNE_SYM=cursors|search`, `TSNE_FUSE=always|never`,
+`TSNE_SYMBLOCK=always|never`, `TSNE_OVERLAP_A=<k>`, `TSNE_DIRECT_TILE=<points>`. For Pthreads also
+`TSNE_WAIT=pbarrier|spin`, `TSNE_SPIN_US`, `TSNE_PIN=1`, and for OpenCilk `TSNE_BLOCKS=<k>`.
 
-![The 7s of MNIST (u = 30) form two islands. Samples from each: the 7 written in one stroke, and the 7 with a cross-dash.](figures/mnist-sevens.png)
+## Reproduce
 
-## Afterthought
+**Correctness: about 3 minutes.**
 
-How did MNIST become a graph? Each image was described by a vector of
-features (histograms of the directions in which brightness changes,
-HOG), each image
-was linked to its 100 nearest images in that feature space, and the
-distances $d$ became affinities $w = e^{-d^2}$. A whole process sits
-between the images and the graph, and the picture depends on it. Other
-graphs need no such process: the relations are the data. Products bought
-together (`com-Amazon`), papers sharing authors (`coPapersDBLP`), actors
-in the same movies, papers citing each other. t-SNE does not care where
-the graph came from; what it shows you depends on it.
+```bash
+scripts/make_outputs.sh                       # results/outputs/<version>/ for every version and graph
+python3 scripts/agreement.py --csv results/outputs/agreement.csv > results/outputs/agreement.txt
+python3 scripts/check_outputs.py results/outputs/seq          # the saved results against the reference
+```
+
+`make_outputs.sh` also runs the two synthetic graphs. Create them first with
+`python3 scripts/make_synthetic.py`, or the script skips them.
+
+**All the measurements of the report: about 4 hours on our machine.**
+
+```bash
+python3 scripts/make_synthetic.py             # data/synth1M_w, data/synth1M_u (not in git)
+python3 scripts/make_renumbered.py coPapersDBLP
+D=mine scripts/final_runs.sh                  # writes results/timings/*_mine* and the figures
+```
+
+`final_runs.sh` runs four things, using the two-stage rule for the number of samples (see the report and
+`scripts/ci.py`):
+- the main sweep, all versions in both modes with $p = 1$–$32$;
+- the two ablation tables;
+- the crossover of the exact sum;
+- the agreement table.
+
+It then writes the summaries (`*_summary.txt`, `*_summary.csv`) and the figures. Every sweep can be resumed
+with `START=<round>`.
+
+Measure on a quiet machine. On our laptop, `scripts/envcheck.sh` checked before every graph of every round
+that Windows was idle, on AC power and in the "Best performance" mode, and the sweeps waited otherwise. On
+any other machine it skips these checks.
+
+**Plots and the report.**
+
+```bash
+python3 scripts/summarize_threads.py results/timings/threads_2026-11-28ci.csv --csv out.csv > out.txt
+python3 scripts/plot_threads.py results/timings/threads_2026-11-28ci_summary.csv figures   # PLOT_LANG=el for Greek
+python3 scripts/plot_crossover.py results/timings/crossover_2026-11-28ci.csv figures
+cd report && latexmk -pdf report.tex
+```
+
+**The picture.**
+
+```bash
+make embed
+TSNE_THREADS=15 ./build/embed_pthreads data/k49_norm_10NN 500 results/embedding/k49_norm_10NN.bin
+python3 scripts/plot_embedding.py k49_norm_10NN results/embedding/k49_norm_10NN.bin figures --iters 500
+```
+
+## Saved results
+
+`results/outputs/seq/<graph>.beta.bin` holds $n$ doubles. `<graph>.Fattr.bin` and `<graph>.Frep.bin` hold
+$2n$ doubles, $(x_i, y_i)$ for each point in turn, the same layout as $Y_0$ in memory. All are little-endian
+IEEE 754, written as they are in memory. `<graph>.Z.txt` holds $Z$ with 17 significant digits. `<graph>.log`
+is the program's output, with the errors against the reference.
+
+In Python: `np.fromfile("results/outputs/seq/k49_norm_10NN.Frep.bin").reshape(-1, 2)`.
+
+The other versions give the same results to the precision shown in
+`results/outputs/agreement_2026-11-28ci.txt`. `scripts/make_outputs.sh` writes them all.
+
+## How this was made
+
+I designed the program, took every decision and set every rule (grain, fusion, overlap, blocking, the
+measurement rule) after seeing measurements, and wrote the prediction for `coPapersDBLP` before measuring it.
+I used Claude Code (Anthropic) for several jobs:
+- writing the code from designs I approved point by point;
+- writing the prototypes and the measurement and plotting scripts, and running the measurements;
+- proposing alternatives, with measurements;
+- drafting the report, which I revised.
+
+[NOTES.md](NOTES.md) is the full journal. It includes the mistakes of the assistant that I had to catch,
+for example a recommendation made without measuring it, hypotheses stated as facts, and rules tuned on part
+of the data.
 
 ## References
 
-[1] L. van der Maaten. Accelerating t-SNE using tree-based algorithms.
-*Journal of Machine Learning Research*, 15:3221–3245, 2014.
-
-[2] J. Barnes and P. Hut. A hierarchical $O(N \log N)$ force-calculation
-algorithm. *Nature*, 324:446–449, 1986.
-
-[3] M. Wattenberg, F. Viégas, and I. Johnson. How to use t-SNE
-effectively. *Distill*, 2016. <https://distill.pub/2016/misread-tsne/>
+1. L. van der Maaten. Accelerating t-SNE using tree-based algorithms. *JMLR* 15:3221–3245, 2014.
+2. J. Barnes and P. Hut. A hierarchical $O(N \log N)$ force-calculation algorithm. *Nature* 324:446–449, 1986.
+3. T. Hoefler and R. Belli. Scientific benchmarking of parallel computing systems. *SC '15*, 2015.
+4. S. Beamer, K. Asanović and D. Patterson. Reducing PageRank communication via propagation blocking.
+   *IPDPS 2017*, 820–831.

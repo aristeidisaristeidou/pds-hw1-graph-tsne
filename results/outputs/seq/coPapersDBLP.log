@@ -1,0 +1,15 @@
+data/coPapersDBLP: n = 540486, nnz = 30491458, u = 10, theta = 0.5
+phase 1 (P)
+  uniform rows (beta = 0) : 540486 (reference: 540486)
+  max |beta - beta_ref|   : 0.000e+00
+  sum(P) - 1              : -2.001e-12
+  max |p_ij - p_ji|       : 0.000e+00
+phase 2 (attraction)
+  max |F - F_ref| / max |F_ref| : 3.923e-15
+phases 3-5 (repulsion): adaptive tree, m = 16, D = 16, 39250 quads
+  max |F - F_ref| / max |F_ref| : 5.583e-03
+  |Z - Z_ref| / Z_ref           : 3.628e-03
+  Z                             : 3.7360748648e+10
+gradient 4 (F_attr - F_rep)
+  max |g|                       : 2.849606e-06
+saved beta, Fattr, Frep, Z in results/outputs/seq/coPapersDBLP.*

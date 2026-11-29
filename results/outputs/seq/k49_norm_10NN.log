@@ -1,0 +1,15 @@
+data/k49_norm_10NN: n = 38547, nnz = 618158, u = 10, theta = 0.5
+phase 1 (P)
+  uniform rows (beta = 0) : 4449 (reference: 4449)
+  max |beta - beta_ref|   : 1.221e-04
+  sum(P) - 1              : -1.810e-14
+  max |p_ij - p_ji|       : 0.000e+00
+phase 2 (attraction)
+  max |F - F_ref| / max |F_ref| : 1.288e-05
+phases 3-5 (repulsion): adaptive tree, m = 16, D = 16, 1936 quads
+  max |F - F_ref| / max |F_ref| : 9.119e-03
+  |Z - Z_ref| / Z_ref           : 5.024e-03
+  Z                             : 7.3753122776e+07
+gradient 4 (F_attr - F_rep)
+  max |g|                       : 1.526514e-05
+saved beta, Fattr, Frep, Z in results/outputs/seq/k49_norm_10NN.*
