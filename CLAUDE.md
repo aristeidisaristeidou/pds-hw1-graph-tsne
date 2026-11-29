@@ -174,6 +174,10 @@ bold στην ίδια γραμμή (επιλογή του χρήστη). Ορα
      `prototypes/` (41 αρχεία, ένα guard στο `sym_rule_eval.py`)· `scripts/report_numbers.py` (E1–E18, ~4 s)·
      οι 21 διορθώσεις στο report (η 21η: η αναρίθμηση στον optimized είναι 19–32% πιο αργή)· README (Table 1,
      δομή). Report ακόμα 5 σελίδες·
+     **Έγιναν και τα βήματα 2–4 και 6 (29/11 βράδυ):** `EXPERIMENTS.md` (E1–E27, anchors `#e1`…, `447575e`),
+     `TECHNIQUES.md` (29 anchors, `642f6d7`), [E#] και links στο report (macros `\E`, `\T`, `\repo` → GitHub
+     `blob/main`· όλα τα links ελέγχθηκαν μέσα στο PDF), README δείχνει και τα δύο. **Report draft 4**, 5 σελίδες.
+     **Επόμενο: ο χρήστης διαβάζει το draft 4.** Τα links δουλεύουν μόνο μετά το push και όταν το repo γίνει public·
   2. `EXPERIMENTS.md` και τα πρωτότυπα στο repo·
   3. `TECHNIQUES.md`·
   4. links και [E#] στο report, και η βάση σύγκρισης στο κείμενο·
