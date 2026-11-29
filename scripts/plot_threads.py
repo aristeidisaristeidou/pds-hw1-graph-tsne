@@ -60,9 +60,13 @@ PCOLOR = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
 REAL = ["k49_norm_10NN", "com-Amazon", "coPapersDBLP"]
 SYNTH = ["synth1M_w", "synth1M_u"]
 
+# Μέγεθος: κάθε πάνελ PANEL_W x PANEL_H ίντσες· τρία πάνελ = 6,9 ίντσες, όσο το πλάτος του κειμένου στο
+# report (A4, margins 1,7 cm). Τα γραφήματα φτιάχνονται στο τελικό τους μέγεθος και μπαίνουν χωρίς
+# σμίκρυνση, ώστε τα γράμματα να μένουν 8-9pt (29/11: πριν, 2,3 x 2,3 και σμίκρυνση στο 86%, ~7pt).
+PANEL_W, PANEL_H = 2.3, 2.6
 plt.rcParams.update({
-    "font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8, "legend.fontsize": 7,
-    "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.edgecolor": "#999999",
+    "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9, "legend.fontsize": 8,
+    "xtick.labelsize": 8, "ytick.labelsize": 8, "axes.edgecolor": "#999999",
     "axes.linewidth": 0.6, "xtick.color": "#444444", "ytick.color": "#444444",
     "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42,
 })
@@ -106,7 +110,7 @@ def end_labels(ax, ends, log):
         pos.append(v)
     for (x, y, text), v in zip(ends, pos):
         ax.annotate(text, (x, y), xytext=(x * 1.12, g(v)), textcoords="data", va="center",
-                    fontsize=6.5, color="#333333", annotation_clip=False)
+                    fontsize=7.5, color="#333333", annotation_clip=False)
 
 
 def log_ticks(ax):
@@ -118,7 +122,7 @@ def log_ticks(ax):
 
 
 def fig_lines(S, graphs, what, outfile):
-    fig, axes = plt.subplots(1, len(graphs), figsize=(2.3 * len(graphs), 2.3), squeeze=False)
+    fig, axes = plt.subplots(1, len(graphs), figsize=(PANEL_W * len(graphs), PANEL_H), squeeze=False)
     for ax, g in zip(axes[0], graphs):
         allp = set()
         ends = []
@@ -171,7 +175,7 @@ def fig_lines(S, graphs, what, outfile):
 
 
 def fig_phases(S, graphs, version, outfile):
-    fig, axes = plt.subplots(1, len(graphs), figsize=(2.3 * len(graphs), 2.3), squeeze=False)
+    fig, axes = plt.subplots(1, len(graphs), figsize=(PANEL_W * len(graphs), PANEL_H), squeeze=False)
     for ax, g in zip(axes[0], graphs):
         d = S.get((g, version, "base"))
         if not d:

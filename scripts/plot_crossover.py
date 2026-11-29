@@ -28,7 +28,9 @@ TX = {"en": ("n (first n points of k49_norm_10NN)", "exact time / Barnes-Hut tim
 COLOR = {"seq": "#666666", "openmp": "#257de0", "cilk": "#f47230", "pthreads": "#00b894"}
 NAME = {"seq": TX[5], "openmp": "OpenMP", "cilk": "OpenCilk", "pthreads": "Pthreads"}
 
-plt.rcParams.update({"font.size": 8, "legend.fontsize": 7, "axes.spines.top": False,
+# Τελικό μέγεθος, χωρίς σμίκρυνση στο report (29/11: πριν 3,4 x 2,4 στο ~85%, γράμματα ~7pt· μισό πλάτος,
+# δίπλα του ο πίνακας της πρόβλεψης).
+plt.rcParams.update({"font.size": 8.5, "legend.fontsize": 7.5, "axes.spines.top": False,
                      "axes.spines.right": False, "axes.edgecolor": "#999999", "pdf.fonttype": 42})
 
 D = defaultdict(lambda: defaultdict(list))
@@ -37,16 +39,21 @@ for r in csv.DictReader(open(sys.argv[1])):
 out = sys.argv[2] if len(sys.argv) > 2 else "figures"
 os.makedirs(out, exist_ok=True)
 
-fig, ax = plt.subplots(figsize=(3.4, 2.4))
+fig, ax = plt.subplots(figsize=(3.4, 2.3))
 for (v, p), d in sorted(D.items()):
     ns = sorted(d)
     ax.plot(ns, [st.median(d[n]) for n in ns], "-" if p == 1 else "--", color=COLOR[v],
             lw=1.3, marker="o" if p == 1 else None, ms=2.2, zorder=3)
 ax.axhline(1.0, color="#333333", lw=0.8, zorder=2)
 ax.axhspan(ax.get_ylim()[0] if ax.get_ylim()[0] > 0 else 0.1, 1.0, color="#f2f2f2", zorder=0)
-ax.text(120, 0.75, TX[2], fontsize=6.5, color="#444444")
+ax.text(120, 0.75, TX[2], fontsize=7.5, color="#444444")
 ax.set_xscale("log")
 ax.set_yscale("log")
+# αριθμοί στον άξονα y στα 1-2-5 (όχι μόνο 0,1 / 1 / 10), για να διαβάζεται ο λόγος
+from matplotlib.ticker import FuncFormatter, LogLocator  # noqa: E402
+ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+ax.yaxis.set_minor_locator(LogLocator(base=10, subs=()))
+ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
 ax.grid(color="#e5e5e5", lw=0.5, zorder=0)
 ax.set_xlabel(TX[0])
 ax.set_ylabel(TX[1])
