@@ -160,6 +160,30 @@ k49, com-Amazon, coPapersDBLP, synth1M_w· «τι περιορίζει κάθε 
 Προαιρετικά: «see the picture» (εικόνα για τα slides)· προετοιμασία για την τάξη (μέτρημα κελιών ανά σημείο,
 αλλαγή του scheduling, «explain any number»).
 
+**Αποφάσεις του χρήστη (29/11):**
+- (1) Ανεβαίνουν μόνο τα αποτελέσματα του seq για τα 3 γραφήματα, μαζί με τον πίνακα συμφωνίας.
+- Πρώτα το report, μετά τα slides.
+- Push μία φορά, στο τέλος.
+- Το repo γίνεται public **χειροκίνητα από τον χρήστη** μετά την προθεσμία, χωρίς GitHub Action. Οι συμφοιτητές
+  αξιολογούν από 1/12 00:00 και δεν ξέρουν το GitHub του.
+- README πλήρες, στα αγγλικά· η εκφώνηση πάει σε `ASSIGNMENT.md`.
+- nonzeros = 2 × edges: έγινε.
+- Εικόνα t-SNE: πρόταση με το χωριστό `make embed` (Pthreads), περιμένει το «ναι».
+- **Email: (β).** Από 29/11 το git του λάπτοπ γράφει global το noreply
+  (`237007014+aristeidisaristeidou@users.noreply.github.com`). Στις ρυθμίσεις του GitHub ο χρήστης ενεργοποιεί
+  μόνος του «Keep my email addresses private» και «Block command line pushes that expose my email». Το `gh` δεν
+  έχει scope `user`, και το «Block» δεν υπάρχει στο API.
+
+**Στρατηγική του τέλους (με αυτή τη σειρά):**
+1. Report, slides, README, αποτελέσματα του seq στο git (`.gitignore`), το 7 (prototypes / νούμερα χωρίς δεδομένα).
+2. **Αντικατάσταση του email σε όλα τα commits** (hotmail ×127 και gmail ×1, το αρχικό) με το noreply. Πρώτα
+   αντίγραφο (`git bundle`)· `git filter-repo --mailmap` (να εγκατασταθεί) ή `git filter-branch`. Οι ημερομηνίες
+   και η σειρά μένουν (απόδειξη της πρόβλεψης: `4f3e611` 20/11 15:51:36, η μέτρηση 15:53:43). Μετά διόρθωση των
+   κωδικών των commits στο NOTES / CLAUDE.md από τον πίνακα παλιός → νέος.
+3. Απόφαση του χρήστη: μένει το `CLAUDE.md` στο public repo; Το `NOTES.md` μένει (το παραπέμπει το report).
+4. Force push στο private repo· έλεγχος στο GitHub (README, links, αρχεία).
+5. Ο χρήστης υποβάλλει το link και κάνει το repo public μετά την προθεσμία.
+
 **Κοινό αρχείο του μαθήματος (28/11, εγκρίθηκε):** `~/Parallel Programing/CLAUDE.md` (φορτώνει σε κάθε φάκελο από
 κάτω: εδώ από την επόμενη συνομιλία, και στο Homework 2). Σχέδιο έτοιμο, εκτός git. **TODO μετά την παράδοση:** ο
 χρήστης το ελέγχει· προσθέτουμε ό,τι μάθουμε από το report, τα slides, την παρουσίαση και τα σχόλια των διδασκόντων.
