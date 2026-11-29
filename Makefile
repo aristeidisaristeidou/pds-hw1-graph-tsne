@@ -69,7 +69,7 @@ COMMON_SRC := $(wildcard src/common/*.c) starter/data.c
 # Οι εκδόσεις που έχουν έστω ένα αρχείο: αυτές χτίζει το σκέτο `make`.
 READY := $(foreach v,$(VERSIONS),$(if $(wildcard src/$(v)/*.c),$(v)))
 
-.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench crossover dump_stages $(VERSIONS)
+.PHONY: all info clean calibrate seq_clang pthreads_prof pool_bench crossover embed dump_stages $(VERSIONS)
 all: $(READY)
 ifeq ($(strip $(READY)),)
 	@echo "Nothing to build yet: add .c files under src/seq, src/pthreads, src/openmp, src/cilk."
@@ -134,6 +134,15 @@ build/crossover_$(1): scripts/crossover.c $$(filter-out build/$(1)/src/common/ma
 	$$(CC_$(1)) $$(CPPFLAGS) $$(CFLAGS) $$(FLAGS_$(1)) -o $$@ $$^ $$(LDLIBS)
 endef
 $(foreach v,$(VERSIONS),$(eval $(call CROSSOVER_RULE,$(v))))
+
+# Η προαιρετική εικόνα της εκφώνησης: scripts/embed.c (επαναλήψεις του t-SNE από το Y0) με τα object
+# files κάθε έκδοσης (χωρίς το main.o), όπως το crossover· build/embed_<έκδοση>.
+embed: $(foreach v,$(READY),build/embed_$(v))
+define EMBED_RULE
+build/embed_$(1): scripts/embed.c $$(filter-out build/$(1)/src/common/main.o,$$(OBJ_$(1)))
+	$$(CC_$(1)) $$(CPPFLAGS) $$(CFLAGS) $$(FLAGS_$(1)) -o $$@ $$^ $$(LDLIBS)
+endef
+$(foreach v,$(VERSIONS),$(eval $(call EMBED_RULE,$(v))))
 
 # Τα ενδιάμεσα αποτελέσματα (beta, cond, P, Fattr) μιας έκδοσης: σε ποιο βήμα γεννιέται μια
 # διαφορά ανάμεσα σε δύο εκδόσεις (scripts/dump_stages.c). Και για το seq_clang.
