@@ -173,6 +173,13 @@ if want("E3"):
           f"{100 * sum(x(t, k) for k in mem) / x(t, 'total'):.1f}% (με την κατασκευή "
           f"{100 * sum(x(t, k) for k in mem + ['build']) / x(t, 'total'):.1f}%), σειριακά "
           f"{100 * sum(x(s, k) for k in mem) / x(s, 'total'):.1f}%")
+        # OpenMP: ο optimized είναι μόνο fusion· ίδια μέθοδος με το E4 (διάμεσος του λόγου opt / base ανά γύρο).
+    for g in ALL5:
+        b = {r["round"]: x(r, "total") for r in byp[(g, "openmp", "base", 15)]}
+        o = {r["round"]: x(r, "total") for r in byp[(g, "openmp", "opt", 15)]}
+        q = [o[k] / b[k] for k in b if k in o]
+        print(f"  OpenMP p=15 {g:14s}: opt / base ανά γύρο, διάμεσος {st.median(q):.3f} "
+              f"({100 * (1 - st.median(q)):+.1f}% ταχύτερο), ταχύτερο σε {sum(1 for y in q if y < 1)} / {len(q)}")
     a1, b1 = pt("coPapersDBLP", "seq", "base", 1), pt("synthR_coPapersDBLP", "seq", "base", 1)
     print(f"  αναρίθμηση (synthR_coPapersDBLP / coPapersDBLP): σειριακή έλξη {x(b1, 'attr') / x(a1, 'attr'):.3f}x")
     for v in VERS:
@@ -325,7 +332,9 @@ if want("E18"):
     cj = collections.defaultdict(list)
     for r in rows(T + "pool_bench_2026-11-27.csv"):
         if r["wait"] == "spin" and r["spin_us"] == "default":
-            cj[int(r["p"])].append((x(r, "create_join_us"), x(r, "team_run_us")))
+                        cj[int(r["p"])].append((x(r, "create_join_us"), x(r, "team_run_us")))
+        if r["p"] in ("15", "16"):
+            print(f"  p={r['p']} αναμονή {r['wait']:8s} spin {r['spin_us']:7s}: barrier {x(r, 'barrier_us'):8.2f} us")
     for p, v in sorted(cj.items()):
         print(f"  p={p:2d}: create + join {min(a for a, _ in v):.0f}-{max(a for a, _ in v):.0f} us; "
               f"άδεια δουλειά στη δεξαμενή {min(b for _, b in v):.2f}-{max(b for _, b in v):.2f} us")

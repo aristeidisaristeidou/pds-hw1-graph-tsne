@@ -11,12 +11,12 @@ Contents:
 [propagation blocking](#propagation-blocking) · [gather](#gather) · [inlining](#inlining) ·
 [Quadtree and walk](#quadtree-and-walk) ·
 [fixed or adaptive tree](#quadtree) · [Morton keys](#morton) · [Morton order](#morton-order) ·
-[radix sort](#radix-sort) · [quads](#quads) ·
+[radix sort](#radix-sort) · [prefix sum](#prefix-sum) · [quads](#quads) ·
 [SIMD and AVX2](#simd) · [Barnes–Hut criterion](#bh-criterion) · [exact sum](#exact-sum) · [tiling](#tiling) ·
 [Parallel work](#parallel-work) ·
-[chunks](#chunks) · [dynamic scheduling](#dynamic-scheduling) · [work stealing](#work-stealing) ·
-[thread pool](#thread-pool) · [spinning and sleeping](#spin-wait) · [false sharing](#false-sharing) ·
-[per-thread sums](#reduction) · [non-temporal stores](#non-temporal) · [fusion](#fusion) · [overlap](#overlap) ·
+[chunks](#chunks) · [static, dynamic and guided splits](#splits) · [work stealing](#work-stealing) ·
+[thread pool](#thread-pool) · [spinning and sleeping](#spin-wait) · [barriers](#barriers) · [false sharing](#false-sharing) ·
+[reductions](#reduction) · [non-temporal stores](#non-temporal) · [fusion](#fusion) · [overlap](#overlap) ·
 [The machine](#the-machine) ·
 [SMT](#smt) · [memory hierarchy](#memory-hierarchy) · [locality](#locality) ·
 [Measuring](#measuring) ·
@@ -174,11 +174,27 @@ Contents:
 - **How (one pass, in parallel):** each thread counts its own block of keys into its own histogram; prefix sums
   over all histograms give where each (bucket, block) starts; each thread moves its keys there. Taking the
   blocks in order makes the sort stable and identical to the sequential one.
-- **Pros:** $O(n)$, no comparisons, and the tree is bit-identical in every version. Computing the prefix sums
-  in parallel (each thread a share of the 2048 buckets) cut the build of `k49_norm_10NN` at 15 threads by
+- **Pros:** $O(n)$, no comparisons, and the tree is bit-identical in every version. Computing the [prefix sums](#prefix-sum) in parallel (each thread a share of the 2048 buckets) cut the build of `k49_norm_10NN` at 15 threads by
   53–59% ([E17]).
 - **Cons:** three passes over memory with barriers between them; the build scales only 1.7–3.0× ([E3]).
 - **Code:** `common/radix.h`, `<version>/tree_adaptive.c`.
+
+<a id="prefix-sum"></a>
+### Prefix sum
+
+- **What:** from a list of counts, the position where each group starts, i.e. the sum of all the counts before
+  it. Example: counts [3, 1, 2] give starts [0, 3, 4].
+- **In the radix sort:** each of the $p$ blocks of keys has a histogram of 2048 counts, one per digit. The keys of
+  block $b$ with digit $d$ go after all keys with a smaller digit, in any block, and after the keys with digit $d$
+  of the blocks before $b$. These starts are one prefix sum over the 2048 × $p$ counts, taken digit by digit and,
+  within a digit, block by block; this order keeps the sort stable.
+- **In parallel:** at first thread 0 computed it alone while the others waited: about 0.55 ms per run on
+  `k49_norm_10NN` at 15–16 threads, half of the tree build ([E15]). Now each thread takes a share of the digits,
+  in two steps with a [barrier](#barriers) between them: (1) the total of each of its digits over all blocks;
+  (2) from the totals of the shares before it, where its share starts, and then the start of every (digit, block)
+  in it. The starts are exactly the sequential ones, so the tree is identical; the build of `k49_norm_10NN` at 15
+  threads took 53–59% less time ([E17]).
+- **Code:** `common/radix.h` (`radix_digit_totals`, `radix_digit_offsets`).
 
 <a id="quads"></a>
 ### Quads
@@ -255,16 +271,30 @@ Contents:
   ([E13]).
 - **Code:** `openmp/split.h`, `cilk/grain.h`, `pthreads/grain.h`.
 
-<a id="dynamic-scheduling"></a>
-### Dynamic scheduling with an atomic counter
+<a id="splits"></a>
+### Static, dynamic and guided splits
 
-- **What:** the chunks are not assigned in advance; each thread takes the next free chunk when it is done.
-- **How:** a shared counter; `atomic_fetch_add(&next, 1)` returns a chunk number that no other thread gets.
-  OpenMP does the same with `schedule(dynamic)`.
-- **Pros:** rows differ greatly in cost (degrees 1 to 3,299), so a static split leaves some threads idle: the
-  walk of `coPapersDBLP` took 58 ms static against 43–48 ms dynamic or guided ([E14]).
-- **Cons:** ~20 ns per chunk, and the counter's cache line moves between cores (hence chunks, not rows).
-- **Code:** `pthreads/pool.c` (`par_for`), `openmp/*.c`.
+How the iterations of a parallel loop are given to the threads (in OpenMP, `schedule(...)`).
+
+- **Static:** before the loop starts, the iterations are cut into $p$ equal contiguous parts, one per thread. It
+  costs nothing while the loop runs, but if some iterations cost more than others, the threads with the expensive
+  parts finish last and the others wait for them.
+- **Equal nonzeros:** also static, but every part has the same number of nonzeros instead of the same number of
+  rows.
+- **Dynamic:** the iterations are cut into chunks, and a thread takes the next free chunk whenever it finishes one.
+  A shared counter does it: `atomic_fetch_add(&next, 1)` returns a chunk number that no other thread gets. OpenMP
+  does the same with `schedule(dynamic, chunk)`; in OpenCilk, `cilk_for` over the chunks with
+  [work stealing](#work-stealing) has the same effect.
+- **Guided:** like dynamic, but the chunks start large (the remaining iterations divided by $p$) and shrink as the
+  loop goes on, so there are fewer hand-outs. Built into OpenMP only.
+- **What we use, and why:** dynamic, with the chunk sizes of [chunks](#chunks), in every version. The rows differ
+  greatly in cost (degrees 1 to 3,299), and a static split was slower: the walk of `coPapersDBLP` at 16 threads
+  took 57.8 ms static, against 43.3–48.4 ms with the other splits ([E14]). Guided was the fastest there (43.3 ms)
+  but not at 8 threads (67.6 against 62.8 ms with dynamic chunks of 64), and Pthreads and OpenCilk have no
+  built-in guided split.
+- **Cost of dynamic:** ~20 ns per chunk, and the cache line of the counter moves between cores (hence chunks, not
+  single rows).
+- **Code:** `pthreads/pool.c` (`par_for`), `openmp/*.c` (`schedule(dynamic, ...)`), `cilk/grain.h`.
 
 <a id="work-stealing"></a>
 ### Work stealing
@@ -300,6 +330,21 @@ Contents:
 - **Measured:** spin 10 ms within 5% of the best in 11 of 12 cases; sleeping at once 10–75% slower ([E18]).
 - **Code:** `pthreads/pool.c` (`SPIN_US_DEFAULT`); the variable is set by `scripts/sweep_threads.sh`.
 
+<a id="barriers"></a>
+### Barriers
+
+- **What:** a point in the code that every thread must reach before any thread goes on.
+- **Why we need them:** when a step uses results that other threads computed in the step before. The quadtree is
+  built one level at a time, and the centers of mass are summed from the bottom level up: a level needs the
+  centers of mass of the level below, so there is a barrier between levels. The radix sort needs barriers between
+  counting, the [prefix sum](#prefix-sum) and moving the keys. In OpenMP and OpenCilk every parallel loop ends with
+  one (implicitly, and at `cilk_sync`); our Pthreads pool has its own.
+- **Cost:** in our pool a barrier costs 0.32–0.36 μs at 15–16 threads while the threads spin, and 119–225 μs when
+  they sleep ([E18]; see [spinning and sleeping](#spin-wait)). The larger cost is that every thread waits for the
+  slowest one: on a level with little work, most threads wait. So a level with fewer than 256 quads is done by
+  one thread, and the tree build and the centers scale only 1.7–3.4× ([E3]).
+- **Code:** `pthreads/pool.c`; the levels in `<version>/tree_adaptive.c`.
+
 <a id="false-sharing"></a>
 ### False sharing
 
@@ -309,16 +354,22 @@ Contents:
 - **Code:** `pthreads/pool.c` (`LINE`), `pthreads/pool.h` (one slot of 8 doubles per thread).
 
 <a id="reduction"></a>
-### Per-thread sums of $Z$
+### Reductions
 
-- **What:** $Z = \sum q_{ij}$ is written by every point. Instead of one shared sum, each thread adds into its own
-  and the sums are added at the end: OpenMP `reduction(+:zsum)`, an OpenCilk reducer, a slot per thread in
-  Pthreads.
-- **Pros:** no atomic operation per point. With one thread the order of additions is the sequential one, so
+- **What:** many threads compute one result together: a sum, a minimum, a maximum. Updating one shared variable
+  would need an atomic operation or a lock for every element. Instead, each thread computes the result of its own
+  part, and the $p$ partial results are combined at the end.
+- **In our code:**
+  - the bounding square of the points: each thread finds the minimum and maximum $x$ and $y$ of its points, and
+    the results are combined (OpenMP `reduction(min: …) reduction(max: …)`, a slot per thread in Pthreads);
+  - $Z = \sum q_{ij}$, to which every point adds: each thread adds into its own sum (OpenMP
+    `reduction(+: zsum)`, an OpenCilk reducer, a slot per thread in Pthreads, on its own cache line, see
+    [false sharing](#false-sharing)).
+- **Pros:** no synchronization per element. With one thread the order of the additions is the sequential one, so
   $Z$ is bit-identical.
-- **Cons:** with many threads the additions happen in another order, so $Z$ differs in the last digits
-  (~$10^{-14}$, [floating-point order](#fp-order)).
-- **Code:** `openmp/walk.c`, `cilk/sum.h`, `pthreads/walk.c`.
+- **Cons:** with many threads $Z$ is added in another order, so it differs in the last digits (~$10^{-14}$,
+  [floating-point order](#fp-order)); a minimum or maximum is exact in any order.
+- **Code:** `<version>/tree_adaptive.c` (`par_bounding_square`), `openmp/walk.c`, `cilk/sum.h`, `pthreads/walk.c`.
 
 <a id="non-temporal"></a>
 ### Non-temporal stores

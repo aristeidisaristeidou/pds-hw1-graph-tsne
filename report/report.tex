@@ -152,23 +152,23 @@ rows, where $\bar d$ is the mean degree, so it holds about 1000 nonzeros: roughl
 20\,ns it costs to hand out a chunk. In the walk a chunk has 64 points. No chunk is larger than $n/8p$, so every
 thread gets at least 8 chunks. On 7 graphs, with OpenMP at 8 and 16 threads, this rule was never slower than a
 fixed chunk of 64 beyond the noise, and it was 10--16\% faster in 4 of the 14 cases~\E{13}. The chunks are handed out
-\T{dynamic-scheduling}{dynamically}, because the rows differ greatly in cost (degrees
+\T{splits}{dynamically}, because the rows differ greatly in cost (degrees
 range from 1 to 3,299): with \g{schedule(dynamic)} in OpenMP, \g{cilk\_for} over the chunks in OpenCilk, and an
-atomic counter in Pthreads. A static split was slower (OpenMP, 16 threads: the walk of \g{coPapersDBLP} took
+atomic counter in Pthreads. A \T{splits}{static split} was slower (OpenMP, 16 threads: the walk of \g{coPapersDBLP} took
 58\,ms, against 43--48\,ms with dynamic or guided splits)~\E{14}.
 A per-thread profile showed that the row phases and the walk are balanced, with at most 0.6\% of idle time at the
 end~\E{15}, so we did not add \T{work-stealing}{work stealing} to Pthreads. The parallel versions write $P$
 with \T{non-temporal}{non-temporal stores}, which bypass the cache: on \g{coPapersDBLP} with 8 threads, the
 symmetrization and attraction went from 57.6 to 36.6\,ms~\E{16}.
 
-\head{Building the tree in parallel:} The bounding square is a parallel reduction, and every point computes its
+\head{Building the tree in parallel:} The bounding square is a \T{reduction}{parallel reduction}, and every point computes its
 key on its own. The radix sort uses 11 bits per pass and gives each thread one block of the keys. Each thread counts
-its block into its own histogram; the prefix sums over all the histograms are computed in parallel too, which cut
+its block into its own histogram; the \T{prefix-sum}{prefix sums} over all the histograms are computed in parallel too, which cut
 the build time of \g{k49\_norm\_10NN} at 15 threads by 53--59\% compared with a serial prefix sum~\E{17}; then each thread
 moves its own keys. The quads are built one level at a time: all cells of a level are processed in parallel, in
 chunks of 32 handed out dynamically. A level with fewer than 256 quads is done by one thread, because starting a
 parallel loop would cost more than the work. The centers of mass are computed in the same way from the bottom
-level up, with a barrier between levels. The parallel tree is identical to the sequential one, quad for quad.
+level up, with a \T{barriers}{barrier} between levels, because a level needs the centers of mass of the level below. The parallel tree is identical to the sequential one, quad for quad.
 
 \head{Walking in parallel:} The walk needs no synchronization, because each point only reads the tree and writes
 its own force. The points, in Morton order, are split into chunks of 64 as above.
@@ -190,10 +190,13 @@ $k_A=\mathrm{round}(p/4)$ threads; branch R (tree build, centers and walk) is li
 rest. When R finishes, its threads help with what is left of A. In OpenCilk, A runs as $k_A$ strands that share an
 atomic counter of chunks. The overlap pays because it pairs a memory-bound branch with a compute-bound one: when
 $\beta$, which is also compute-bound, ran next to R, there was only contention (OpenCilk, \g{k49\_norm\_10NN}, 6--8
-threads: 9\% slower than fusion alone). In OpenMP, splitting the team needs nested parallel regions or tasks. We
-measured nested regions in a prototype: libgomp created new threads for every nested region (about 158 per run),
-and \g{coPapersDBLP} with 16 threads took 147--166\,ms, against 119--122\,ms without overlap. We did not try
-tasks, so OpenMP has fusion only~\E{20}.
+threads: 9\% slower than fusion alone). 
+
+\head{Why OpenMP has no overlap:} Splitting the team needs nested parallel regions or tasks. We measured nested
+regions in a prototype: libgomp created new threads for every nested region (about 158 per run), and
+\g{coPapersDBLP} with 16 threads took 147--166\,ms, against 119--122\,ms without overlap~\E{20}. With tasks, every
+phase would have to be rewritten, half a day or more for an uncertain gain, so before the final measurements we
+decided not to try it. OpenMP therefore has fusion only.
 
 \section{Correctness}\label{sec:correct}
 \begin{table}[h]
@@ -296,7 +299,9 @@ other two, 15 threads is 0.7\% and 0.8\% slower than the best~\E{3}. We therefor
 
 \head{Optimized mode:} The bottom rows of Table~\ref{tab:phases} give the totals of the optimized mode at 15
 threads. Compared with the base mode in the same rounds, it is faster by 21\%, 2.6\% and 24\% in Pthreads on
-\g{k49\_norm\_10NN}, \g{com-Amazon} and \g{coPapersDBLP}, and by 7\%, 4\% and 24\% in OpenCilk~\E{4}. The overlap pays
+\g{k49\_norm\_10NN}, \g{com-Amazon} and \g{coPapersDBLP}, and by 7\%, 4\% and 24\% in OpenCilk~\E{4}. In OpenMP, whose optimized mode is fusion alone, the gain at 15
+threads, measured the same way in the final runs, is 4.2\%, 2.8\% and 16.2\%, and at most 0.5\% on the two synthetic
+graphs~\E{3}. The overlap pays
 when branch A is large, as on \g{coPapersDBLP}. When A is small it can cost a little: OpenCilk with 8 threads on
 \g{com-Amazon} is 3.4\% slower than the base mode (in 8 of 10 rounds); our hypothesis is that A has too little work
 to hide.

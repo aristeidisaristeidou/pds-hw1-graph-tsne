@@ -115,6 +115,9 @@ Conventions:
     16 threads, 28 processes: median 96.4, mean 114.2, 100.6 without the one process above 2× the median; at 15,
     92.9 and 94.6. `k49_norm_10NN`, Pthreads, optimized, 16 threads: 8.21, 11.71, 10.77 without 4 processes;
     at 15, 6.98 and 7.14.
+    - OpenMP, whose optimized mode is fusion alone, at 15 threads: optimized / base per round (median), 0.958 /
+    0.972 / 0.838 on `k49_norm_10NN` / `com-Amazon` / `coPapersDBLP` (4.2%, 2.8% and 16.2% faster), 0.995 and
+    0.998 on `synth1M_w` and `synth1M_u`.
   - Renumbered `coPapersDBLP`: sequential attraction 1.66× slower; total at 15 threads in base mode
     0.99–1.01× of the original; in optimized mode 1.19–1.32× (fusion and overlap lose the locality), within 7%
     of its own base mode (`threads_2026-11-28ci_renumber.txt`, `scripts/plot_renumber.py`).
@@ -307,7 +310,9 @@ sequential, medians of 5 whole runs after a warm-up):
 
 - **How:** `make pthreads_prof`, 2026-11-26; time of every thread in every phase; `scripts/summarize_profile.py`.
 - **Result:** `coPapersDBLP`, 15 threads: the idle time at the end of a phase is at most 0.6% ($\beta$ 0.06 of
-  11 ms, symmetrization 0.12 of 20, attraction 0.07 of 18, walk 0.08 of 48), so work stealing could gain < 1%.
+    11 ms, symmetrization 0.12 of 20, attraction 0.07 of 18, walk 0.08 of 48), so work stealing could gain < 1%.
+  It also showed that the prefix sum of the radix sort, then computed by thread 0 alone, took about 0.55 ms per run
+  on `k49_norm_10NN` at 15–16 threads, half of the tree build, with the other threads waiting (fixed in [E17]).
 - **Data:** `results/profile/2026-11-26/`; numbers recorded in `CLAUDE.md` (26/11).
 
 <a id="e16"></a>
@@ -334,7 +339,8 @@ sequential, medians of 5 whole runs after a warm-up):
 
 - **Pool** (`scripts/pool_bench.c`, `make pool_bench`, 2026-11-27, 3 runs): an empty parallel job in our pool
   costs 0.37–0.40 / 0.55–0.58 / 0.57–0.81 μs at 8 / 15 / 16 threads; `pthread_create` + `join` 315–437 /
-  651–718 / 695–718 μs. With 17–44 parallel jobs per gradient (recorded in `CLAUDE.md`, 27/11), creating the
+    651–718 / 695–718 μs. A barrier of the pool costs 0.32–0.36 μs at 15–16 threads with spinning, 119–130 μs with
+  `pthread_barrier` and 209–225 μs with spin 0 (the threads sleep). With 17–44 parallel jobs per gradient (recorded in `CLAUDE.md`, 27/11), creating the
   threads every time would cost about 12 ms (`k49_norm_10NN`) to 31 ms (`coPapersDBLP`) at 16 threads.
 - **Pthreads waiting** (`scripts/sweep_pthreads.sh`, 5 rounds): spin for 10 ms, then sleep, is within 5% of the
   best in 11 of 12 cases at $p \le 16$; sleeping at once is 10–75% slower; for $p$ = 24, 32 a `pthread_barrier`
