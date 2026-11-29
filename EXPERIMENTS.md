@@ -186,7 +186,7 @@ Computed from `data/*.mat` by `python3 scripts/report_numbers.py E8` (no timing)
 | degree min / median / max | 10 / 14 / 551 | 1 / 4 / 549 | 1 / 34 / 3,299 |
 | uniform rows | 11.5% | 100% | 100% |
 | nonzeros in rows with $d_i > u$ | 92.8% | 29.2% | 98.1% (239 MB of weights) |
-| median $\lvert i-j \rvert$ of the nonzeros | 11,245 | 96,362 | 70 |
+| median $\lvert i-j \rvert$ of the nonzeros | 11,245 | 96,362.5 | 70 |
 | points that share their position with another | 0% | 13.1% | 60.6% |
 
 `synth1M_w`: $n$ = 10⁶, 20 M nonzeros, weighted, maximum degree 9,293, no locality; `synth1M_u`: 6 M nonzeros,

@@ -259,7 +259,7 @@ if want("E8"):
               + (f", μέσος βαθμός των άλλων {d[~unif].mean():.1f}" if (~unif).any() else "")
               + f"; στις γραμμές με d > u {100 * d[big].sum() / nz:.1f}% των μη μηδενικών = "
               f"{8e-6 * d[big].sum():.1f} MB βαρών (όλα {8e-6 * nz:.1f} MB); διάμεσος |i - j| "
-              f"{np.median(np.abs(ir - row)):.0f}; ταυτόσημα σημεία {100 * ident:.1f}%")
+              f"{np.median(np.abs(ir - row)):.1f}; ταυτόσημα σημεία {100 * ident:.1f}%")
 
 if want("E10"):
     head("E10", "δέντρα, σειριακό walk με quads (trees_quads_seq_*.csv, 19/11) και coPapersDBLP "
