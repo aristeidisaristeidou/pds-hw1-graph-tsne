@@ -232,7 +232,7 @@ $4.3\cdot10^{-14}$, because the threads add their partial sums \T{fp-order}{in a
 \includegraphics[width=\textwidth]{../figures/speedup_nolegend.pdf}\\[2pt]
 \includegraphics[width=\textwidth]{../figures/phases_pthreads.pdf}
 \caption{Top: total time against the number of threads $p$ (log scales). Middle: speedup over the sequential gcc
-version (linear scales; dotted line: speedup $=p$). In both, solid lines are the base mode and dashed lines the
+version (linear scales; dash-dotted line: ideal speedup, $=p$). In both, solid lines are the base mode and dashed lines the
 optimized mode (fusion; in OpenCilk and Pthreads also overlap), and the vertical bars are the 95\% confidence
 intervals of the medians. Bottom: time of each phase, Pthreads, base mode. OpenMP and OpenCilk give the same per-phase picture (\g{figures/} in the repository)~\E{3}.}
 \label{fig:times}

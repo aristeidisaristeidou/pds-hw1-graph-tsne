@@ -14,7 +14,7 @@
   speedup.pdf      speedup κάθε έκδοσης ως προς το σειριακό gcc (ίδια βάση για όλες, όπως ο Table 2 του
                    report), σε γραμμικούς άξονες, ώστε να φαίνονται οι διαφορές στα 8-16 threads (σε
                    λογαριθμικό άξονα χρόνου μια διαφορά 10% πιάνει ~3% του ύψους· σχόλιο του χρήστη, 29/11)·
-                   ίδιες γραμμές, μπάρες, και η γραμμή speedup = p.
+                   ίδιες γραμμές, μπάρες, και το ιδανικό speedup (= p) ως γραμμή-τελεία.
   speedup_nolegend.pdf  το ίδιο χωρίς υπόμνημα: στο report μπαίνει κάτω από το total.pdf, με τα ίδια χρώματα
                    και είδη γραμμών, άρα ένα υπόμνημα αρκεί.
   phases_<έκδ>.pdf οι φάσεις ως προς p, μόνο βασικός τρόπος (οι χρόνοι ανά φάση της εκφώνησης).
@@ -41,14 +41,16 @@ LANG = os.environ.get("PLOT_LANG", "en")
 T = {
     "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup over sequential gcc",
            "base": "base (phase by phase)", "opt": "optimized",
-           "seq_gcc": "sequential gcc", "seq_clang": "sequential clang", "ideal": "speedup = p",
+           "seq_gcc": "sequential gcc", "seq_clang": "sequential clang", "ideal": "ideal speedup (= p)",
+           "ideal_short": "ideal",
            "phases": "time per phase (ms), phase by phase",
            "beta": "P: β, p(j|i)", "sym": "P: symmetrize", "attr": "attraction",
            "build": "tree: build", "centers": "tree: centers", "walk": "tree: walk",
            "cores": "8 cores", "lcpu": "16 logical"},
-    "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup ως προς το σειριακό gcc",
+    "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup ως προς seq gcc",
            "base": "βασικός (φάση μετά φάση)", "opt": "βελτιστοποιημένος",
-           "seq_gcc": "σειριακό gcc", "seq_clang": "σειριακό clang", "ideal": "speedup = p",
+           "seq_gcc": "σειριακό gcc", "seq_clang": "σειριακό clang", "ideal": "ιδανικό speedup (= p)",
+           "ideal_short": "ιδανικό",
            "phases": "χρόνος ανά φάση (ms), φάση μετά φάση",
            "beta": "P: β, p(j|i)", "sym": "P: συμμετρικοποίηση", "attr": "έλξη",
            "build": "δέντρο: κατασκευή", "centers": "δέντρο: κέντρα", "walk": "δέντρο: walk",
@@ -156,11 +158,17 @@ def fig_lines(S, graphs, what, outfile, legend=True):
             p_axis(ax, ps)
             ax.set_ylabel(T["total"] if ax is axes[0][0] else "")
         else:
+            # Το ιδανικό speedup (= p): γραμμή-τελεία, ώστε να μη μοιάζει με καμία γραμμή του υπομνήματος του
+            # χρόνου (εκεί οι κουκίδες είναι το σειριακό clang· σχόλιο του χρήστη, 29/11). Στο πρώτο πάνελ και
+            # μια ετικέτα αριστερά της, όπου δεν υπάρχει καμπύλη (εκεί το speedup θα ήταν μεγαλύτερο από p).
             x = np.linspace(1, min(16, max(ps)), 50)
-            ax.plot(x, x, color=GRAY, lw=0.8, ls=":", zorder=1)          # speedup = p
+            ax.plot(x, x, color=GRAY, lw=0.8, ls="-.", zorder=1)
             top = 1.15 * max(seq / S[(g, v, m)][p]["total"] for v in COLOR for m in ("base", "opt")
                              if (g, v, m) in S for p in S[(g, v, m)])
             ax.set_ylim(0, top)
+            if ax is axes[0][0]:
+                y = 0.8 * top
+                ax.text(y - 0.6, y, T["ideal_short"], ha="right", va="center", fontsize=7.5, color=GRAY)
             linear_p_axis(ax, ps)
             ax.set_ylabel(T["speedup"] if ax is axes[0][0] else "")
         ax.set_title(g, pad=4)
@@ -172,7 +180,7 @@ def fig_lines(S, graphs, what, outfile, legend=True):
             h2 += [Line2D([], [], color=GRAY, lw=0.9, ls="-", label=T["seq_gcc"]),
                    Line2D([], [], color=GRAY, lw=0.9, ls=":", label=T["seq_clang"])]
         else:
-            h2 += [Line2D([], [], color=GRAY, lw=0.8, ls=":", label=T["ideal"])]
+            h2 += [Line2D([], [], color=GRAY, lw=0.8, ls="-.", label=T["ideal"])]
         fig.tight_layout(rect=(0, 0, 1, 0.84))
         fig.legend(handles=h1, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.0),
                    columnspacing=1.5)
