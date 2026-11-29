@@ -45,15 +45,15 @@ LANG = os.environ.get("PLOT_LANG", "en")
 T = {
     "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup vs seq gcc",
            "base": "base (phase by phase)", "opt": "optimized",
-           "seq_gcc": "sequential gcc", "seq_clang": "sequential clang", "ideal": "ideal speedup (= p)",
+           "seq_gcc": "seq gcc", "seq_clang": "seq clang", "ideal": "ideal speedup (= p)",
            "ideal_short": "ideal",
            "phases": "time per phase (ms)",
            "beta": "P: β, p(j|i)", "sym": "P: symmetrize", "attr": "attraction",
            "build": "tree: build", "centers": "tree: centers", "walk": "tree: walk",
            "cores": "8 cores", "lcpu": "16 logical"},
     "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup (seq gcc)",
-           "base": "βασικός (φάση μετά φάση)", "opt": "βελτιστοποιημένος",
-           "seq_gcc": "σειριακό gcc", "seq_clang": "σειριακό clang", "ideal": "ιδανικό speedup (= p)",
+           "base": "βασικός (φάση-φάση)", "opt": "βελτιστοποιημένος",
+           "seq_gcc": "σειρ. gcc", "seq_clang": "σειρ. clang", "ideal": "ιδανικό speedup (= p)",
            "ideal_short": "ιδανικό",
            "phases": "χρόνος ανά φάση (ms)",
            "beta": "P: β, p(j|i)", "sym": "P: συμμετρικοποίηση", "attr": "έλξη",
@@ -72,11 +72,12 @@ REAL = ["k49_norm_10NN", "com-Amazon", "coPapersDBLP"]
 SYNTH = ["synth1M_w", "synth1M_u"]
 
 # Μέγεθος: κάθε πάνελ PANEL_W x PANEL_H ίντσες· τρία πάνελ βγάζουν σχήμα όσο το πλάτος του κειμένου στο
-# report (A4, margins 1,3 cm: 184 mm). Τα γραφήματα φτιάχνονται στο τελικό τους μέγεθος και μπαίνουν χωρίς
+# report (A4, margins 1,0 cm: 190 mm). Τα γραφήματα φτιάχνονται στο τελικό τους μέγεθος και μπαίνουν χωρίς
 # σμίκρυνση, ώστε τα γράμματα να μένουν 8-9pt, όσο και το κείμενο (9pt). Ιστορικό: 29/11, 2,3 x 2,3 και
-# σμίκρυνση στο 86% (~7pt) -> 2,3 x 2,6 (margins 1,7 cm, 10pt) -> 2,44 x 2,15 (χώρεμα στις 4 σελίδες:
-# ίδιο πλάτος με το κείμενο, πιο χαμηλά πάνελ, απόφαση του χρήστη).
-PANEL_W, PANEL_H = 2.44, 2.15
+# σμίκρυνση στο 86% (~7pt) -> 2,3 x 2,6 (margins 1,7 cm, 10pt) -> 2,44 x 2,15 (margins 1,3 cm) -> 2,52 x 2,0
+# (margins 1,0 cm, υπόμνημα σε μία γραμμή· χώρεμα στις 4 σελίδες, αποφάσεις του χρήστη). Με το υπόμνημα στο
+# πάνω 10% του σχήματος, τα πάνελ όλων των σχημάτων (χρόνος, speedup, φάσεις) έχουν το ίδιο ύψος, 1,8 ίντσες.
+PANEL_W, PANEL_H = 2.52, 2.0
 plt.rcParams.update({
     "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9, "legend.fontsize": 8,
     "xtick.labelsize": 8, "ytick.labelsize": 8, "axes.edgecolor": "#999999",
@@ -130,9 +131,9 @@ def linear_p_axis(ax, ps):
 def fig_lines(S, graphs, what, outfile, legend=True):
     """what = "total": χρόνος, λογαριθμικοί άξονες· "speedup": seq gcc / χρόνος, γραμμικοί άξονες."""
     import numpy as np
-    # Χωρίς υπόμνημα το σχήμα παίρνει μόνο το ύψος που έχουν τα πάνελ όταν υπάρχει υπόμνημα (84%): ίδια
+    # Χωρίς υπόμνημα το σχήμα παίρνει μόνο το ύψος που έχουν τα πάνελ όταν υπάρχει υπόμνημα (90%): ίδια
     # πάνελ με το total.pdf, και ο χώρος του υπομνήματος κερδίζεται στη σελίδα.
-    h = PANEL_H if legend else 0.84 * PANEL_H
+    h = PANEL_H if legend else 0.9 * PANEL_H
     fig, axes = plt.subplots(1, len(graphs), figsize=(PANEL_W * len(graphs), h), squeeze=False)
     for ax, g in zip(axes[0], graphs):
         allp = set()
@@ -187,11 +188,10 @@ def fig_lines(S, graphs, what, outfile, legend=True):
                    Line2D([], [], color=GRAY, lw=0.9, ls=":", label=T["seq_clang"])]
         else:
             h2 += [Line2D([], [], color=GRAY, lw=0.8, ls="-.", label=T["ideal"])]
-        fig.tight_layout(rect=(0, 0, 1, 0.84))
-        fig.legend(handles=h1, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.0),
-                   columnspacing=1.5)
-        fig.legend(handles=h2, loc="upper center", ncol=len(h2), frameon=False, bbox_to_anchor=(0.5, 0.935),
-                   columnspacing=1.5)
+        # Ένα υπόμνημα σε μία γραμμή: τα εργαλεία (χρώματα) και μετά τι σημαίνει κάθε είδος γραμμής.
+        fig.tight_layout(rect=(0, 0, 1, 0.9))
+        fig.legend(handles=h1 + h2, loc="upper center", ncol=len(h1 + h2), frameon=False,
+                   bbox_to_anchor=(0.5, 1.0), columnspacing=1.0, handlelength=1.7, handletextpad=0.5)
     else:
         fig.tight_layout()
     fig.savefig(outfile, bbox_inches="tight")

@@ -31,7 +31,7 @@ COLOR = {"seq": "#666666", "openmp": "#257de0", "cilk": "#f47230", "pthreads": "
 NAME = {"seq": TX[5], "openmp": "OpenMP", "cilk": "OpenCilk", "pthreads": "Pthreads"}
 
 # Τελικό μέγεθος, χωρίς σμίκρυνση στο report (29/11: πριν 3,4 x 2,4 στο ~85%, γράμματα ~7pt· μισό πλάτος,
-# δίπλα του ο πίνακας της πρόβλεψης). 3,55 ίντσες = το 0,49 του πλάτους του κειμένου με margins 1,3 cm.
+# δίπλα του ο πίνακας της πρόβλεψης). 3,67 ίντσες = το 0,49 του πλάτους του κειμένου με margins 1,0 cm.
 plt.rcParams.update({"font.size": 8.5, "legend.fontsize": 7.5, "axes.spines.top": False,
                      "axes.spines.right": False, "axes.edgecolor": "#999999", "pdf.fonttype": 42})
 
@@ -41,7 +41,7 @@ for r in csv.DictReader(open(sys.argv[1])):
 out = sys.argv[2] if len(sys.argv) > 2 else "figures"
 os.makedirs(out, exist_ok=True)
 
-fig, ax = plt.subplots(figsize=(3.55, 2.3))
+fig, ax = plt.subplots(figsize=(3.67, 2.3))
 for (v, p), d in sorted(D.items()):
     ns = sorted(d)
     ax.plot(ns, [st.median(d[n]) for n in ns], "-" if p == 1 else "--", color=COLOR[v],

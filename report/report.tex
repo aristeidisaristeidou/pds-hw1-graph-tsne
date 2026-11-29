@@ -2,9 +2,9 @@
 % Build: cd report && latexmk -pdf report.tex   (figures from ../figures, made by scripts/final_runs.sh)
 % Draft 2 (29/11): flowing prose instead of compressed phrases, \cite/\ref links, figures at their final size.
 \documentclass[9pt,a4paper]{extarticle}
-% 9pt (extsizes) και margins 1,3 cm: το χώρεμα στις 4 σελίδες (απόφαση του χρήστη, 29/11). Τα σχήματα
-% φτιάχνονται στο πλάτος αυτού του κειμένου (184 mm), άρα μπαίνουν χωρίς μεγέθυνση.
-\usepackage[a4paper,margin=1.3cm,top=1.2cm,bottom=1.3cm]{geometry}
+% 9pt (extsizes) και margins 1,0 cm: το χώρεμα στις 4 σελίδες (αποφάσεις του χρήστη, 29/11). Τα σχήματα
+% φτιάχνονται στο πλάτος αυτού του κειμένου (190 mm), άρα μπαίνουν χωρίς μεγέθυνση.
+\usepackage[a4paper,margin=1.0cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
@@ -49,11 +49,11 @@
 \newcommand{\T}[2]{\href{\repo/TECHNIQUES.md\##1}{#2}}
 
 \begin{document}
-\begin{center}
-{\Large\bfseries Graph t-SNE gradient with Barnes--Hut: sequential, OpenMP, OpenCilk and Pthreads}\\[3pt]
-Aristeidis Aristeidou, AEM 11113 \quad PDS 2026, Homework 1 \quad
-\url{https://github.com/aristeidisaristeidou/pds-hw1-graph-tsne}
-\end{center}
+% Ο τίτλος σε συμπαγή μορφή (χωρίς τα κενά του center): όνομα, μάθημα και URL σε μία γραμμή.
+{\centering{\Large\bfseries Graph t-SNE gradient with Barnes--Hut: sequential, OpenMP, OpenCilk and Pthreads}\\[2pt]
+{\small Aristeidis Aristeidou, AEM 11113 \quad PDS 2026, Homework 1 \quad
+\url{https://github.com/aristeidisaristeidou/pds-hw1-graph-tsne}}\par}
+\vspace{2pt}
 
 \section{Setup}\label{sec:setup}
 \head{Machine:} All measurements ran on a laptop with an AMD Ryzen 9 5900HX: 8 cores with two \T{smt}{hardware threads}
