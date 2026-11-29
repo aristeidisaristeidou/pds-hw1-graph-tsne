@@ -70,14 +70,11 @@ explanation in \g{TECHNIQUES.md}.
 \head{How we measure:} One run of the program is one process. It reads the graph, computes the gradient once to
 \T{warm-up}{warm up} (the first run pays one-time costs, such as the first writes to new memory and starting the
 threads) and then 5 more times, timing every phase, and reports the median of the 5 runs. This median is one
-\emph{sample}. The runs inside one process are not independent. At 16 threads on \g{k49\_norm\_10NN}, a process
-took either 8.4--9.9\,ms or 11--14\,ms (the median of its 9 runs, in 39 of 40 processes), so a slow process is
-slow in most of its runs~\E{2}. More runs in one process would only measure the same luck
-again; we take many processes instead. Every point of the results (a graph, a version, a mode and a number of
+\emph{sample}. The runs inside one process are not independent. A process tends to be fast or slow as a whole (at 16 threads on \g{k49\_norm\_10NN}, 8.4--9.9 or 11--14\,ms per
+run~\E{2}), so we take many processes rather than more runs in one. Every point of the results (a graph, a version, a mode and a number of
 threads $p$) gets between 10 and 30 samples, collected in rounds, in an order that rotates from round to round.
 Before each graph a script checks that Windows is idle (CPU load below 15\%), on AC power and in its ``Best
-performance'' mode, and waits otherwise. Each check is there for a reason we saw: an antivirus scan that started
-while the laptop was idle took about 4 CPUs and made the parallel runs 70\% to 3$\times$ slower, and the laptop
+performance'' mode, and waits otherwise. Each check has a reason: an antivirus scan once made the parallel runs up to 3$\times$ slower, and the laptop
 once went to sleep in the middle of a sweep~\E{27}.
 
 Following Hoefler and Belli~\cite{hoefler}, we report the 95\% \T{ci-median}{confidence interval of the median}, computed from
@@ -149,8 +146,7 @@ with 460, 583 and 591 cells or points on \g{k49\_norm\_10NN}, \g{com-Amazon} and
 \head{Exact $O(n^2)$:} \T{exact-sum}{Each pair of points is visited once} and its force is added to both
 points, in per-thread force arrays. The loops are \T{tiling}{tiled} into blocks of 64 rows by chunks of $C$ points, so that a chunk stays in cache
 while the 64 rows use it. The chunk is $C$ = L1/128 = 256 points: their coordinates and forces take 8\,KB, a
-quarter of L1. In a prototype, chunks of 256 and 512 points were the fastest, and 1,024 and 2,048 slower (at 15
-threads: 45.6, 47.6, 52.2 and 58.2\,ms); the final check compared 128, 256 and 512~\E{22}. The 64 rows are the
+quarter of L1. In a prototype, chunks of 256 and 512 points were the fastest, and 1,024 and 2,048 slower; the final check compared 128, 256 and 512~\E{22}. The 64 rows are the
 chunk of work one thread takes; we did not vary them.
 
 \section{Parallelization}\label{sec:par}
@@ -201,9 +197,8 @@ threads: 9\% slower than fusion alone).
 
 \head{Why OpenMP has no overlap:} Splitting the team needs nested parallel regions or tasks. We measured nested
 regions in a prototype: libgomp created new threads for every nested region (about 158 per run), and
-\g{coPapersDBLP} with 16 threads took 147--166\,ms, against 119--122\,ms without overlap~\E{20}. With tasks, every
-phase would have to be rewritten, half a day or more for an uncertain gain, so before the final measurements we
-decided not to try it. OpenMP therefore has fusion only.
+\g{coPapersDBLP} with 16 threads took 147--166\,ms, against 119--122\,ms without overlap~\E{20}. Tasks would have meant rewriting every phase for an uncertain gain, so we did not try them: OpenMP has fusion
+only.
 
 \section{Correctness}\label{sec:correct}
 \begin{table}[h]
@@ -299,10 +294,8 @@ only 5.0$\times$.
 our threads, and the others wait for it at the next barrier. Of the 5,413 processes, 8 took more than twice the
 median of their point. Seven of them ran at 16 threads, and seven ran within two minutes of a check between
 rounds that found Windows busy (load above 15\%), so we attribute them to its background tasks~\E{3}. Such processes barely move
-the median, but they raise the mean\footnote{\g{coPapersDBLP}, OpenMP, optimized, 16 threads: median 96.4\,ms, mean 114.2\,ms (100.6 without the
-one process that was hit, of 28); at 15 threads, 92.9 and 94.6\,ms. \g{k49\_norm\_10NN}, Pthreads, optimized, 16
-threads: median 8.21\,ms, mean 11.71\,ms (10.77 without the 4 processes that were hit); at 15 threads, 6.98 and
-7.14\,ms~\E{3}.}, and a slow state
+the median, but they raise the mean\footnote{\g{coPapersDBLP}, OpenMP, optimized: at 16 threads median 96.4\,ms, mean 114.2\,ms (100.6 without the
+one process that was hit); at 15 threads, 92.9 and 94.6\,ms~\E{3}.}, and a slow state
 can last many iterations within one process (\g{k49\_norm\_10NN}, OpenMP, 16 threads: one process of 200 iterations
 had a median of 13.6\,ms, while the fastest iterations take 7.7\,ms~\E{26}). With one hardware thread left to the
 system, 15 threads is the robust choice. In 34 of the 36 combinations of graph, version and mode, 15 is the best
@@ -380,21 +373,19 @@ $n\approx1{,}400$--$1{,}800$ (Fig.~\ref{fig:crossover}), in every version, with 
 threads (3.05 against 45.4\,ms, Pthreads)~\E{5}.
 
 \head{Prediction for \g{coPapersDBLP}:} Before running \g{coPapersDBLP}, I predicted the sequential time of each
-phase from the runs on the other two graphs (Table~\ref{tab:pred}). The tree phases were predicted well, because
-they depend only on the points. The row phases were predicted too high, for two reasons I had not measured. First,
-the test ``all weights equal'' streams the 239\,MB of weights of the rows with more than $u$ neighbours (98\% of
-the nonzeros~\E{8}) at the memory speed of one core, about 0.5\,ns per weight, not 1\,ns. Second, I assumed that a $P$ larger than any cache would make the attraction slower. But $P$ is
-read in order, so its size costs nothing extra, and the neighbours of a node are close in memory (median
-$|i-j|=70$), so the gathers of $y_j$ hit the cache: in that measurement the attraction cost 2.2\,ns per
-nonzero, as on \g{k49\_norm\_10NN}, and not 3.9 as on \g{com-Amazon}. In total I predicted 691\,ms and measured 583\,ms ($+19\%$)~\E{7}.
+phase from the other two graphs (Table~\ref{tab:pred}). The tree phases, which depend only on the points, came out
+right; the row phases came out too high, for two reasons I had not measured. The test ``all weights equal'' streams
+the 239\,MB of weights of the rows with more than $u$ neighbours at the memory speed of one core, 0.5\,ns per
+weight, not 1\,ns~\E{8}. And the attraction reads $P$ in order and gathers $y_j$ from nearby memory, since the
+neighbours of a node are close (median $|i-j|=70$): 2.2\,ns per nonzero then, as on \g{k49\_norm\_10NN}, not 3.9
+as on \g{com-Amazon}. In total I predicted 691\,ms and measured 583\,ms ($+19\%$)~\E{7}.
 
 \head{A bug, a slow symmetrization:} \emph{How I noticed it:} I asked whether our first design choices were the
 fastest or only the simplest, and we timed the alternatives. \emph{How I found it:} the symmetrization searched row
 $j$ for the entry $(j,i)$ by binary search, which cost 19\,ns per nonzero on \g{k49\_norm\_10NN} and 39\,ns on
 \g{com-Amazon}, 10--12 times as much as the whole attraction. \emph{How I fixed it:} for uniform rows
 $p_{i|j}=1/d_j$ is computed directly, and for the others a cursor per row replaces the search; on \g{com-Amazon}
-the symmetrization went from 72.7 to 4.0\,ms~\E{23}. In parallel the cursors need $O(np)$ setup, which led to the rule of
-Section~\ref{sec:approach}.
+the symmetrization went from 72.7 to 4.0\,ms~\E{23}. 
 
 \section{Use of AI}\label{sec:ai}
 I used Claude Code (Anthropic) to write the code from designs that I approved point by point, for the prototypes,
@@ -404,10 +395,9 @@ measuring it (the bug above), stating hypotheses as facts, and tuning rules on p
 on other graphs or thread counts. The full log is in \g{NOTES.md}.
 
 \head{Repository:} The \href{https://github.com/aristeidisaristeidou/pds-hw1-graph-tsne}{repository} holds the
-code, the raw timings (\g{results/timings/*\_2026-11-28ci*}), the outputs, and the scripts behind every table and
-figure; \g{scripts/final\_runs.sh} reruns all of them. \g{EXPERIMENTS.md} describes every experiment behind a
-number, with its baseline, data and script (\g{scripts/report\_numbers.py} prints the numbers that no table
-shows); \g{TECHNIQUES.md} explains the techniques; \g{prototypes/} holds the programs that compared alternatives.
+code, the raw timings, the outputs and the scripts behind every table and figure (\g{scripts/\allowbreak
+final\_runs.sh} reruns them); \g{EXPERIMENTS.md} gives the baseline, data and script of every number, and
+\g{TECHNIQUES.md} explains the techniques.
 
 {\footnotesize
 \begin{thebibliography}{5}
