@@ -10,7 +10,8 @@ Contents:
 [CSR](#csr) · [bisection](#bisection) · [uniform rows](#uniform-rows) · [cursors](#cursors) ·
 [propagation blocking](#propagation-blocking) · [gather](#gather) · [inlining](#inlining) ·
 [Quadtree and walk](#quadtree-and-walk) ·
-[fixed or adaptive tree](#quadtree) · [Morton order](#morton) · [radix sort](#radix-sort) · [quads](#quads) ·
+[fixed or adaptive tree](#quadtree) · [Morton keys](#morton) · [Morton order](#morton-order) ·
+[radix sort](#radix-sort) · [quads](#quads) ·
 [SIMD and AVX2](#simd) · [Barnes–Hut criterion](#bh-criterion) · [exact sum](#exact-sum) · [tiling](#tiling) ·
 [Parallel work](#parallel-work) ·
 [chunks](#chunks) · [dynamic scheduling](#dynamic-scheduling) · [work stealing](#work-stealing) ·
@@ -132,24 +133,39 @@ Contents:
   *Adaptive*: split a cell only while it holds more than $m$ points, down to depth $D$.
 - **Pros and cons:** on the three graphs both are equally fast ([E10]). When many points crowd into a small
   region, the fixed grid leaves thousands of points in one leaf, summed one by one, while the adaptive tree
-  splits further: 2.2–4.8× faster ([E11]). The depth limit $D$ = 16 is needed because identical points (61% on
+    splits further: 2.2–4.8× faster ([E11]). The depth limit $D$ = 16 is needed because identical points (61% on
   `coPapersDBLP`) can never be separated.
+- **A hybrid** (proposed by the author): a dense grid on top, adaptive cells below. It tied with the adaptive tree
+  at every $p$, also with a blob ([E11]), so we kept the simpler adaptive tree.
 - **Code:** `<version>/tree_adaptive.c`; the fixed tree only in `seq/tree_fixed.c`.
 
 <a id="morton"></a>
-### Morton (Z-order) keys and order
+### Morton (Z-order) keys
 
 - **What:** a key that interleaves the bits of the cell column $x$ and row $y$ of a point.
 - **Example:** $x = 3 = 011_2$, $y = 5 = 101_2$: key bits $y_2x_2\,y_1x_1\,y_0x_0 = 10\,01\,11_2 = 39$. Each pair
   of bits says in which quadrant the point lies at the next level, so the first $2l$ bits name its cell at level
   $l$. With $D$ = 16 levels the key has 32 bits.
 - **Pros:** sorting the keys puts the points of every cell, at every level, next to each other, so the whole
-  tree comes from one sort. Walking the points in this order makes consecutive points visit the same cells,
-  which are then in cache: the walk was 1.7× (`k49_norm_10NN`) and 2.3× (`com-Amazon`) faster than in input
-  order ([E10]).
-- **Cons:** the points must be sorted (see [radix sort](#radix-sort)), and a permutation (`perm`) maps each
-  point back to its original index, where its force is written.
+  tree comes from one sort. The same order is then used to visit the points in the walk
+  ([Morton order](#morton-order)).
+- **Cons:** the points must be sorted (see [radix sort](#radix-sort)).
 - **Code:** `common/bh.h` (`morton_key`, `spread_bits`).
+
+<a id="morton-order"></a>
+### Morton order or input order in the walk
+
+- **Input order:** the points are visited as the nodes are numbered in the graph file: point 0, then 1, then 2,
+  and so on. Two consecutive nodes can lie anywhere in the plane, so their walks go down different branches of
+  the tree, and each walk brings other cells into the cache.
+- **Morton order:** the points are visited in the order of their Morton keys, the order that the tree build has
+  already produced. Consecutive points are close in the plane, so they open almost the same cells, which are
+  still in cache from the previous point.
+- **Result:** the sequential walk was 1.7× faster on `k49_norm_10NN` and 2.3× on `com-Amazon` than in input
+  order ([E10]).
+- **Cost:** none beyond the sort the tree needs anyway; a permutation (`perm`) gives the original index of each
+  point, where its force is written.
+- **Code:** `<version>/walk.c`, `common/bh.h`.
 
 <a id="radix-sort"></a>
 ### Radix sort with per-thread histograms and a parallel prefix sum
@@ -215,7 +231,9 @@ Contents:
 
 - **What:** reorder loops so that a block of data is reused while it is in a fast cache.
 - **How in the exact sum:** blocks of 64 rows × chunks of $C$ points; all 64 rows pass over a chunk before the
-  next one. $C$ = L1/128 = 256 points (32 bytes each: $x, y, F_x, F_y$), so a chunk is 8 KB, a quarter of L1.
+    next one. $C$ = L1/128 = 256 points (32 bytes each: $x, y, F_x, F_y$), so a chunk is 8 KB, a quarter of L1.
+  $C$ was measured: 256 and 512 were the fastest, 1,024 and 2,048 slower ([E22]). The 64 rows are the block of
+  work one thread takes, and were not varied.
 - **Pros:** without tiling each row streamed all $n$ points from L3, and the sum stopped scaling once
   $32n$ bytes exceeded L2; with tiling 5.8–6.2× at 15 threads instead of 3.3–4.0× ([E22]).
 - **Cons:** more loop code; no gain when everything already fits in L2 (small $n$).

@@ -251,8 +251,13 @@ sequential, medians of 5 whole runs after a warm-up):
   in a blob; whole repulsion (build + centers + walk), the best build of each tree.
 - **Baseline:** the fixed tree.
 - **Result:** (a) walk: fixed 270 → **644 ms** with the blob (one leaf holds 7,616 points), adaptive **290 ms**
-  (2.2×). (b) sequential: fixed **4,297**, adaptive **1,026** ms (4.2×); 16 threads: **685** against **144** ms
-  (4.8×). A hybrid tree (dense grid on top, adaptive below) tied with the adaptive one and was rejected.
+    (2.2×). (b) sequential: fixed **4,297**, adaptive **1,026** ms (4.2×); 16 threads: **685** against **144** ms
+  (4.8×).
+- **Hybrid tree** (proposed by the author; `prototypes/par_hybrid.c`): a dense grid on top, adaptive cells below,
+  two ways to build it, two grid sizes. Same forces as the adaptive tree, and a tie with it at every number of
+  threads from 1 to 16 (whole repulsion within ±3%, build within ±15%); on the million points with a blob
+  **1,035** ms sequentially and **141** ms at 16 threads, against 1,026 and 144 for the adaptive tree. Rejected:
+  more complex for no gain.
 - Recorded at the time: `NOTES.md`, "Υβριδικό δέντρο; (2026-11-20)".
 
 <a id="e12"></a>
@@ -265,8 +270,10 @@ sequential, medians of 5 whole runs after a warm-up):
   $p$ = 1, 2, 4, 6, 8, 12, 16. `prototypes/sym_rule_eval.py` scores selection rules.
 - **Baseline:** the faster of the two methods at each (graph, $p$).
 - **Result:** "cursors when $2p \le$ the mean degree of the non-uniform rows" is on average **2.9%** from the
-  faster (worst case 66%: random graph of 40 k nodes, degree 16, $p$ = 12); always binary search 97.6%, always
-  cursors 7.5%. A second run on 7 graphs (26/11): 1.6% (worst 45%); a per-row choice: 24.5%, rejected.
+  faster (worst case **66%**: random graph of 40 k nodes, degree 16, $p$ = 12, where the rule picks the binary
+  search, 2.84 ms, and the cursors take 1.71 ms, so 1.1 ms lost); always binary search 97.6%, always cursors
+  7.5%. Other forms of the rule: cursors when $kp \le$ the degree with $k$ = 1 / 1.5 / 2.5 / 3: 6.8% / 4.8% /
+  4.2% / 8.5%; when $p \le$ 4 / 6 / 8 / 12: 16.1% / 8.6% / 4.5% / 4.5%. A second run on 7 graphs (26/11): 1.6% (worst 45%); a per-row choice: 24.5%, rejected.
 - **Data:** `prototypes/sym_rule_2026-11-25.txt`, `prototypes/sym_rule_perrow_2026-11-26.txt`;
   `python3 prototypes/sym_rule_eval.py prototypes/sym_rule_2026-11-25.txt`.
 
@@ -383,7 +390,19 @@ sequential, medians of 5 whole runs after a warm-up):
 <a id="e22"></a>
 ## E22. Tiling of the exact sum
 
-- **How:** `scripts/sweep_direct_tile.sh`, `scripts/summarize_direct_tile.py`, 2026-11-27, 3 rounds; the first
+- **Prototype** (`prototypes/direct_tiled.c`, built against `add706f`, 2026-11-27, OpenMP, all 38,547 points
+  of `k49_norm_10NN`, 2 rounds): blocks of 64 rows (the chunk of work of one thread, not varied) × chunks of
+  $C$ points. Medians, ms:
+
+  | $p$ | no tiling | $C$ = 256 | 512 | 1,024 | 2,048 |
+  |---|---|---|---|---|---|
+  | 1 | 283.3 | 288.3 | 289.4 | 314.9 | 360.5 |
+  | 8 | 101.0 | 58.1 | 56.4 | 62.1 | 74.9 |
+  | 15 | 82.7 | 45.6 | 47.6 | 52.2 | 58.2 |
+  | 16 | 76.9 | 44.9 | 48.0 | 52.2 | 57.7 |
+
+  Data: `prototypes/direct_tiled_2026-11-27.csv`.
+- **How (in the repository):** `scripts/sweep_direct_tile.sh`, `scripts/summarize_direct_tile.py`, 2026-11-27, 3 rounds; the first
   $n$ = 8,000, 16,000 and 38,547 points of `k49_norm_10NN`; all versions; without tiling, with the rule (blocks
   of 64 rows × chunks of $C$ = L1/128 = 256 points), and $C$ = 128 and 512.
 - **Result:** all 38,547 points at 15 threads: **73.5–90.4 → 45.9–49.5 ms** (OpenCilk 73.5 → 49.5, OpenMP 87.2 →

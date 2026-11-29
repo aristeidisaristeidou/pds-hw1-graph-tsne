@@ -98,11 +98,13 @@ unweighted graphs are uniform.
 
 The symmetrization writes $P_{ij}=(p_{j|i}+p_{i|j})/2n$ in the CSR order of $W$. The hard part is to find
 $p_{i|j}$, which is in row $j$. In the sequential code every row $j$ keeps a \T{cursors}{cursor} that advances as $i$ grows
-(the rows are sorted), so each lookup costs $O(1)$. In parallel, every block of rows needs its own cursors, which
-costs $O(np)$ memory and an extra counting pass. We therefore use cursors when $2p$ is at most the mean degree of
-the non-uniform rows, and a binary search in row $j$ otherwise. We measured this rule on 10 weighted graphs of up
-to $10^6$ nodes and 7 values of $p$: on average it is within 3\% of the faster of the two methods, and
-66\% in the worst case~\E{12}.
+(the rows are sorted), so each lookup costs $O(1)$. In parallel, each of the $p$ blocks of rows needs its own starting cursor in every row $j$: $O(np)$
+memory and an extra counting pass. The cursors save time on every nonzero, so they pay when the mean degree is
+large compared with $p$. We use them when $2p$ is at most the mean degree of the non-uniform rows, and a binary
+search in row $j$ otherwise; the factor 2 was the best of the forms we compared ($p$, $1.5p$, $2p$, $2.5p$, $3p$,
+and fixed limits on $p$). We timed both methods on 10 weighted graphs of up to $10^6$ nodes and 7 values of $p$:
+the method the rule picks is on average 2.9\% slower than the faster one (always cursors: 7.5\%; always binary
+search: 98\%), and 66\% in the worst case, 1.1\,ms on a small graph at 12 threads~\E{12}.
 
 \head{Attraction:} One pass over the rows computes $\Fa_i=\sum_j P_{ij}(y_i-y_j)/(1+\|y_i-y_j\|^2)$: $P$ is read
 in order and the $y_j$ are \T{gather}{gathered} from memory. The code of one row is a
@@ -122,12 +124,14 @@ much slower when points crowd together. With 10\%
 of the points of \g{com-Amazon} moved into a small blob, the sequential walk took 644\,ms on the fixed grid and
 290\,ms on the adaptive tree ($2.2\times$). On three shifted copies of these points (a million points, again with
 a blob), the whole repulsion took
-4,297 against 1,026\,ms sequentially ($4.2\times$), and 685 against 144\,ms with 16 threads ($4.8\times$)~\E{11}. So we
-kept the adaptive tree.
+4,297 against 1,026\,ms sequentially ($4.2\times$), and 685 against 144\,ms with 16 threads ($4.8\times$)~\E{11}. So we kept the adaptive tree. A hybrid that I proposed, a dense grid on top with adaptive cells below, was as
+fast as the adaptive tree at every $p$ (whole repulsion within 3\%; 1,035 against 1,026\,ms sequentially on the
+million points with a blob), so we kept the simpler one~\E{11}.
 
 \head{Walk:} Each point traverses the tree with an explicit stack, and accepts a cell when the cell's diagonal
-divided by its distance from the point is below $\theta=0.5$. The points are visited in Morton
-order, so consecutive points visit the same cells and find them in cache. Compared with the input order, this
+divided by its distance from the point is below $\theta=0.5$. The points are visited in \T{morton-order}{Morton order}, so consecutive points visit the same cells and find
+them in cache. Compared with the input order (the numbering of the nodes in the graph file, in which consecutive
+points can lie anywhere in the plane), this
 made the sequential walk $1.7\times$ faster on \g{k49\_norm\_10NN} and $2.3\times$ on \g{com-Amazon}. Storing the
 cells as quads and testing them with AVX2 then made the walk another 1.9--2.0$\times$ faster than testing the
 cells one by one, with 1, 8 and 16 threads. The two gains multiply: on \g{k49\_norm\_10NN} the sequential walk
@@ -136,8 +140,11 @@ with 460, 583 and 591 cells or points on \g{k49\_norm\_10NN}, \g{com-Amazon} and
 \T{reduction}{summed per thread}.
 
 \head{Exact $O(n^2)$:} \T{exact-sum}{Each pair of points is visited once} and its force is added to both
-points, in per-thread force arrays. The loops are \T{tiling}{tiled} into blocks of 64 rows by chunks of 256 points (a quarter of L1), so that a chunk
-stays in cache while the 64 rows use it.
+points, in per-thread force arrays. The loops are \T{tiling}{tiled} into blocks of 64 rows by chunks of $C$ points, so that a chunk stays in cache
+while the 64 rows use it. The chunk is $C$ = L1/128 = 256 points: their coordinates and forces take 8\,KB, a
+quarter of L1. In a prototype, chunks of 256 and 512 points were the fastest, and 1,024 and 2,048 slower (at 15
+threads: 45.6, 47.6, 52.2 and 58.2\,ms); the final check compared 128, 256 and 512~\E{22}. The 64 rows are the
+chunk of work one thread takes; we did not vary them.
 
 \section{Parallelization}\label{sec:par}
 \head{Splitting the work:} All loops over rows and points are cut into \T{chunks}{chunks}. A chunk of rows has $1024/\bar d$
