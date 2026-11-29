@@ -33,14 +33,14 @@ Aristeidis Aristeidou, AEM 11113 \quad PDS 2026, Homework 1 \quad
 \end{center}
 
 \section{Setup}
-\textbf{Machine.} AMD Ryzen 9 5900HX: 8 cores, 16 hardware threads, L2 512\,KB per core, L3 16\,MB; 15.4\,GB RAM
+\underline{\textbf{Machine:}} AMD Ryzen 9 5900HX: 8 cores, 16 hardware threads, L2 512\,KB per core, L3 16\,MB; 15.4\,GB RAM
 (10\,GB given to WSL2, Ubuntu 24.04), on AC power in the Windows ``Best performance'' mode. gcc 13.3 (sequential,
 OpenMP, Pthreads) and OpenCilk 3.0 (clang 19.1.7), the same flags for all: \texttt{-O3 -march=native
 -ffp-contract=fast -fopenmp-simd} (\texttt{-ffast-math} only in the bisection file, for a vectorized \texttt{exp}).
 Measured with \texttt{make calibrate}: read bandwidth 11.7 / 22.7 / 37.7 / 29.5 / 24.3\,GB/s at 1 / 2 / 4 / 8 / 16
 threads, arithmetic throughput $8.4\times$ at 16 threads.
 
-\textbf{How we measure.} One measurement is one process: a warm-up, then 5 full runs of all phases, median. The
+\underline{\textbf{How we measure:}} One measurement is one process: a warm-up, then 5 full runs of all phases, median. The
 noise is per process (a process is either fast or slow), so each point is measured in many processes, in rounds,
 with the order of the runs rotated every round; before each graph of each round a script checks the CPU load
 ($<15\%$), power mode and AC power, and waits otherwise. \emph{Rule for the number of runs} (as recommended in [2]): 10 processes per point;
@@ -54,7 +54,7 @@ graphs of $10^6$ nodes for robustness (\texttt{synth1M\_w}: weighted, 20M nonzer
 unweighted) and \texttt{coPapersDBLP} with randomly renumbered nodes.
 
 \section{Approach}
-\textbf{Graph and $P$.} $W$ is kept in CSR with 32-bit indices. For each row, $\beta_i$ is found by bisection
+\underline{\textbf{Graph and $P$:}} $W$ is kept in CSR with 32-bit indices. For each row, $\beta_i$ is found by bisection
 ($\beta=1$, doubling until bracketed, at most 100 steps); the entropy is computed in one pass from two sums of
 exponentials, so each step costs only the \texttt{exp}s, vectorized with AVX2. Rows with $d_i\le u$ or equal weights are \emph{uniform}: $p_{j|i}=1/d_i$, $\beta_i=0$, nothing stored (all
 rows of the two unweighted graphs). Symmetrization writes $P_{ij}=(p_{j|i}+p_{i|j})/2n$ in the CSR order of $W$; the
@@ -67,10 +67,10 @@ scattered into bins by destination row block, then each bin is placed; it is cho
 would not fit in L3 ($8\,\mathrm{nnz}'(1-\lambda)>L3$ and $64\,p\,n'>L3$, with $\mathrm{nnz}'$, $n'$ counted over
 the non-uniform rows and $\lambda$ their sampled locality), so never on the three given graphs.
 
-\textbf{Attraction.} One row-wise pass, $\Fa_i=\sum_j P_{ij}(y_i-y_j)/(1+\|y_i-y_j\|^2)$: $P$ is read in order,
+\underline{\textbf{Attraction:}} One row-wise pass, $\Fa_i=\sum_j P_{ij}(y_i-y_j)/(1+\|y_i-y_j\|^2)$: $P$ is read in order,
 the $y_j$ are gathered. Per-row code is \texttt{static inline}; a function call per row cost 6--18\%.
 
-\textbf{Quadtree.} Adaptive [1], leaf capacity $m=16$, depth at most $D=16$ (needed: 61\% of the points of
+\underline{\textbf{Quadtree:}} Adaptive [1], leaf capacity $m=16$, depth at most $D=16$ (needed: 61\% of the points of
 \texttt{coPapersDBLP} are in groups of identical points). Each point gets a 32-bit Morton key in the bounding square;
 the points are sorted by key with a radix sort, so the points of every cell are a contiguous range, and the children
 of a cell are found from the next two bits of the keys. Cells with more than $m$ points are split, level by level;
@@ -79,17 +79,17 @@ are stored together (a 128-byte ``quad'': centers, masses, sizes), so the walk t
 $m=16$ and $m=32$ tie, $m=64$ is slower; adaptive and a fixed grid tie on the three graphs, but the adaptive tree is
 2--4.8$\times$ faster on a crowded blob, so we kept it.
 
-\textbf{Walk.} One stack-based traversal per point, with the points in Morton order (neighbours visit the same cells:
+\underline{\textbf{Walk:}} One stack-based traversal per point, with the points in Morton order (neighbours visit the same cells:
 1.7--2.2$\times$ faster); a cell is accepted if its diagonal over the distance is below $\theta=0.5$. Quads and AVX2
 made the walk 1.8--2.2$\times$ faster. Points interact with 460 / 583 / 591 cells and points on average on the three
 graphs. $Z$ is summed per thread.
 
-\textbf{Exact $O(n^2)$.} Each pair once, with per-thread force arrays, tiled into blocks of 64 rows $\times$
+\underline{\textbf{Exact $O(n^2)$:}} Each pair once, with per-thread force arrays, tiled into blocks of 64 rows $\times$
 L1/128 points: untiled, the working set did not fit in L2 and the sum scaled poorly (\texttt{k49}, 15 threads:
 74--90 $\to$ 46--49\,ms).
 
 \section{Parallelization}
-\textbf{Splitting the work.} All row and point loops are cut into chunks of $1024/\bar d$ rows ($\bar d$ the mean
+\underline{\textbf{Splitting the work:}} All row and point loops are cut into chunks of $1024/\bar d$ rows ($\bar d$ the mean
 degree: about 1000 nonzeros, i.e.\ 2\,$\mu$s of work against $\sim$20\,ns to hand out a chunk), 64 points in the walk,
 and at most $n/8p$; measured on 7 graphs, never worse than a fixed 64 and 10--16\% better in 4 of 14 cases. Chunks
 are handed out dynamically, because rows differ in cost (degrees from 1 to 3,299): OpenMP
@@ -98,7 +98,7 @@ lost (\texttt{coPapersDBLP} walk 58 vs 43--48\,ms). A per-thread profile showed 
 balanced (idle time at the end $\le0.6\%$), so we did not add work stealing to Pthreads. The parallel versions write
 $P$ with non-temporal stores (\texttt{coPapersDBLP} symmetrization + attraction, 8 threads: 57.6 $\to$ 36.6\,ms).
 
-\textbf{Building the tree in parallel.} The bounding square is a reduction and the keys are computed per point. The
+\underline{\textbf{Building the tree in parallel:}} The bounding square is a reduction and the keys are computed per point. The
 radix sort (11 bits per pass) gives each thread one block of keys: it counts its block into its own histogram, the
 prefix sums over all histograms are themselves parallel (\texttt{k49} build $-53$ to $-59\%$ at 15 threads against a
 serial prefix), then each thread moves its block. The quads are then built one level at a time, all cells of a level
@@ -107,12 +107,12 @@ a parallel loop would cost more); the centers go bottom-up the same way, a barri
 same as the sequential one, quad for quad. \textbf{The walk} needs no synchronization: each point only reads the
 tree, and the points, in Morton order, are split into chunks of 64.
 
-\textbf{Per model.} OpenMP: \texttt{parallel for} with \texttt{GOMP\_SPINCOUNT=3000000} (threads spin longer between
+\underline{\textbf{Per model:}} OpenMP: \texttt{parallel for} with \texttt{GOMP\_SPINCOUNT=3000000} (threads spin longer between
 loops). OpenCilk: the runtime's work stealing. Pthreads: our own pool of threads, created once, with teams; a thread
 spins 10\,ms before sleeping, and uses \texttt{pthread\_barrier} when $p$ exceeds the hardware threads (both
 measured; creating threads per loop would cost $\sim$0.7\,ms each time, 12--31\,ms per gradient at 16).
 
-\textbf{Optimized mode} (each tool's own means; ``base'' is phase by phase). (i) \emph{Fusion} (all three):
+\underline{\textbf{Optimized mode}} (each tool's own means; ``base'' is phase by phase): (i) \emph{Fusion} (all three):
 symmetrization and attraction in one pass over $P$, when the randomly read $y_j$ fit in L3 (a rule from 480
 measurements on 22 graphs, checked on the worst case). (ii) \emph{Overlap} (Pthreads, OpenCilk): after $\beta$
 (all threads), branch A (symmetrization + attraction: memory bound) runs on $k_A=\mathrm{round}(p/4)$ threads at the
@@ -166,7 +166,7 @@ total              & 56.1 & 8.67 & 6.5 & 272  & 39.2 & 7.0 & 546  & 109  & 5.0 &
 \label{tab:phases}
 \end{table}
 
-\textbf{What limits each phase} (Table~\ref{tab:phases}, Fig.~\ref{fig:times}; ranges over the three versions). The
+\underline{\textbf{What limits each phase}} (Table~\ref{tab:phases}, Fig.~\ref{fig:times}; ranges over the three versions): The
 \emph{walk} is arithmetic: it scales $7.8$--$8.5\times$ in every version and graph, as much as the machine's
 arithmetic throughput ($8.4\times$ with 16 threads on 8 cores). \emph{$\beta$} is arithmetic (\texttt{exp}) on the
 weighted graphs, $8.3$--$9\times$;
@@ -184,7 +184,7 @@ nonzero on the three graphs, whose median neighbour distance $|i-j|$ is 11,245 /
 \texttt{k49} reaches
 $6.5\times$; with half its time in memory-bound phases, \texttt{coPapersDBLP} only $5.0\times$.
 
-\textbf{15 or 16 threads.} With all 16 hardware threads busy, any Windows activity delays one thread and the others
+\underline{\textbf{15 or 16 threads:}} With all 16 hardware threads busy, any Windows activity delays one thread and the others
 wait for it: of 5,413 processes, 8 took more than twice their point's median, 7 of them at 16 threads, during
 Windows background tasks. The median barely moves, the mean does\footnote{\texttt{coPapersDBLP}, OpenMP optimized,
 16 threads: median 96.4\,ms, mean 114.2\,ms (100.6 without the one process hit, 28 processes); at 15 threads 92.9 /
@@ -194,7 +194,7 @@ process of 200 iterations had a median of 13.6\,ms; the fastest iterations take 
 to the system, 15 is the robust choice: it is the best $p$, or within the interval of the best, in 34 of the 36
 (graph, version, mode) cases, and within 1\% in the other two.
 
-\textbf{Optimized mode.} At 15 threads, optimized against base (paired by round): Pthreads $-21\%$ / $-2.6\%$ /
+\underline{\textbf{Optimized mode:}} At 15 threads, optimized against base (paired by round): Pthreads $-21\%$ / $-2.6\%$ /
 $-24\%$ on \texttt{k49} / \texttt{com-Amazon} / \texttt{coPapersDBLP}; OpenCilk $-7\%$ / $-4\%$ / $-24\%$. Best totals,
 15 threads, optimized (ms, speedup over sequential gcc):
 \begin{center}\small
@@ -229,10 +229,10 @@ version, with 1 or 15 threads. On all 38,547 points Barnes--Hut is $13\times$ fa
 \end{figure}
 
 \section{Exact sum, prediction, bug}
-\textbf{Exact sum.} See Fig.~\ref{fig:crossover}. The exact sum scales well once tiled ($6.4\times$ at 15 threads),
+\underline{\textbf{Exact sum:}} See Fig.~\ref{fig:crossover}. The exact sum scales well once tiled ($6.4\times$ at 15 threads),
 but Barnes--Hut does 460 interactions per point instead of 38,546.
 
-\textbf{Prediction for \texttt{coPapersDBLP}} (sequential, from \texttt{k49} and \texttt{com-Amazon}, written before
+\underline{\textbf{Prediction for \texttt{coPapersDBLP}}} (sequential, from \texttt{k49} and \texttt{com-Amazon}, written before
 running it; ms):
 \begin{center}\small
 \begin{tabular}{lcccccc}
@@ -251,7 +251,7 @@ read in order, so it costs nothing extra, while the neighbours are close in memo
 gathers of $y_j$ hit the cache: 2.2\,ns per nonzero, as on \texttt{k49}, not 3.9 as on \texttt{com-Amazon}. Total:
 691 predicted, 583 measured ($+19\%$).
 
-\textbf{A bug: a slow symmetrization.} \emph{Noticed:} asking whether our first choices were the fastest or only the
+\underline{\textbf{A bug: a slow symmetrization:}} \emph{Noticed:} asking whether our first choices were the fastest or only the
 simplest, we timed the alternatives. \emph{Found:} the symmetrization searched row $j$ for $(j,i)$ by binary search,
 19\,ns per nonzero on \texttt{k49} and 39 on \texttt{com-Amazon}: 10--12$\times$ the whole attraction.
 \emph{Fixed:} $p_{i|j}=1/d_j$ directly for uniform rows, and a cursor per row instead of a search:
@@ -268,11 +268,11 @@ power reversed its advice on the exact sum; twice it stated a hypothesis as the 
 little'' was refuted by a test with clustered heavy rows that I asked for); it compared a prototype against a slow
 one-thread baseline, which hid a sequential loss; and a correctness check it wrote compared the wrong output.
 
-\textbf{Repository.} Code, the raw timings (\texttt{results/timings/*\_2026-11-28ci*}), the outputs and the agreement
+\underline{\textbf{Repository:}} Code, the raw timings (\texttt{results/timings/*\_2026-11-28ci*}), the outputs and the agreement
 table, and the scripts behind every table and figure (\texttt{scripts/final\_runs.sh} reruns all of them).
 
 {\small
-\textbf{References.} [1] L.\ van der Maaten, \emph{Accelerating t-SNE using tree-based algorithms}, JMLR 15, 2014.
+\underline{\textbf{References:}} [1] L.\ van der Maaten, \emph{Accelerating t-SNE using tree-based algorithms}, JMLR 15, 2014.
 [2] T.\ Hoefler, R.\ Belli, \emph{Scientific benchmarking of parallel computing systems}, SC 2015.
 [3] S.\ Beamer, K.\ Asanovi\'c, D.\ Patterson, \emph{Reducing pagerank communication via propagation blocking},
 IPDPS 2017.}
