@@ -175,9 +175,28 @@ D=mine scripts/final_runs.sh                  # writes results/timings/*_mine* a
 It then writes the summaries (`*_summary.txt`, `*_summary.csv`) and the figures. Every sweep can be resumed
 with `START=<round>`.
 
-Measure on a quiet machine. On our laptop, `scripts/envcheck.sh` checked before every graph of every round
-that Windows was idle, on AC power and in the "Best performance" mode, and the sweeps waited otherwise. On
-any other machine it skips these checks.
+Measure on a quiet machine. Read the note on `scripts/envcheck.sh` below before you start a sweep.
+
+**About `scripts/envcheck.sh`: it was written for our laptop.** It is a laptop with Windows and WSL2. Before
+every graph of every round, the sweeps (`sweep_threads.sh`, `sweep_ablation.sh`, `sweep_crossover.sh`) call
+it. Through PowerShell it checks five things:
+- the CPU load of Windows is below 15% (`MAXLOAD=<percent>` changes the limit);
+- the Windows power mode is "Best performance";
+- the laptop is on AC power;
+- the WSL2 virtual machine (`vmmemWSL`) runs at High priority, which needs an administrator;
+- Windows is not in Modern Standby.
+
+Each check is there because the condition once spoiled our measurements:
+- an antivirus scan that started when the laptop was idle took about 4 CPUs;
+- a forgotten "Balanced" power mode;
+- the laptop went to sleep after the screen turned off.
+
+If a check fails, the sweep waits and checks again every 30 s, for up to an hour per graph (10 minutes in
+`sweep_crossover.sh`). After that it measures anyway and writes `env_ok=0` in the CSV. What this means on
+your machine:
+- **On Linux without Windows** the script skips the checks.
+- **On another WSL2 machine** the checks run, and unless all five hold, every graph of every round waits for
+  an hour. Run the sweeps with `ENVCHECK=0` to skip the checks, and keep the machine quiet yourself.
 
 **Plots and the report.**
 

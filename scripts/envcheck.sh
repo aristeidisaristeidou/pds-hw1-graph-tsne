@@ -25,6 +25,12 @@ if ! command -v powershell.exe > /dev/null 2>&1; then
   echo "env $(date +%H:%M:%S) not WSL2 on Windows: checks skipped OK"
   exit 0
 fi
+# ENVCHECK=0: όποιος τρέχει τις σαρώσεις αποφασίζει μόνος του να μη γίνουν οι έλεγχοι (π.χ. σε άλλο WSL2,
+# όπου η προτεραιότητα της vmmemWSL ή το Power Mode δεν είναι ρυθμισμένα όπως στο δικό μας λάπτοπ).
+if [ "${ENVCHECK:-1}" = 0 ]; then
+  echo "env $(date +%H:%M:%S) ENVCHECK=0: checks skipped OK"
+  exit 0
+fi
 MAXLOAD=${MAXLOAD:-15}
 BEST=ded574b5-45a0-4f42-8737-46345c09c238
 verbose=0; [ -n "${1:-}" ] && verbose=1
