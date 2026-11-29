@@ -185,6 +185,23 @@ if want("E3"):
     for v in VERS:
         print(f"   {v:8s} σύνολο p=15: base {x(pt('synthR_coPapersDBLP', v, 'base', 15), 'total') / x(pt('coPapersDBLP', v, 'base', 15), 'total'):.3f}x"
               f", opt {x(pt('synthR_coPapersDBLP', v, 'opt', 15), 'total') / x(pt('coPapersDBLP', v, 'opt', 15), 'total'):.3f}x")
+        # Οι μπάρες του Fig. 1: πόσες φαίνονται (μισό-πλάτος > 4%), και τα διαστήματα των φάσεων (κάτω σειρά)
+    par = [r for r in S if r["graph"] in GIVEN and r["version"] in VERS]
+    vis = [r for r in par if x(r, "hw") > 0.04]
+    print(f"  Fig. 1: σημεία των παράλληλων εκδόσεων στα 3 γραφήματα {len(par)}, μισό-πλάτος > 4% {len(vis)}, "
+          f"από αυτά ασταθή {sum(int(r['unstable']) for r in vis)} (όλα τα ασταθή αυτών των γραφημάτων: "
+          f"{sum(int(r['unstable']) for r in S if r['graph'] in GIVEN)})")
+    sys.path.insert(0, "scripts")
+    from ci import median_ci
+    for ph in ["walk", "sym", "beta", "centers", "attr", "build"]:
+        hws = []
+        for g in GIVEN:
+            for p in sorted({k[3] for k in byp if k[0] == g and k[1] == "pthreads" and k[2] == "base"}):
+                v = [x(r, ph) for r in byp[(g, "pthreads", "base", p)]]
+                lo, hi = median_ci(v); m = st.median(v)
+                hws.append(max(m - lo, hi - m) / m)
+        print(f"  φάσεις, Pthreads base, {ph:8s}: μισό-πλάτος διάμεσος {100 * st.median(hws):4.1f}%, "
+              f"μέγιστο {100 * max(hws):4.1f}%, > 5%: {sum(1 for y in hws if y > 0.05)}/{len(hws)}")
     log = [l.split()[0] for l in open(T + "final_2026-11-28ci.log") if re.match(r"\d\d:\d\d:\d\d ", l)]
     print(f"  η συνεδρία: {log[0]} - {log[-1]} (final_2026-11-28ci.log)")
 

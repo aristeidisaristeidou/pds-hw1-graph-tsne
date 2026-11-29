@@ -17,7 +17,11 @@
                    ίδιες γραμμές, μπάρες, και το ιδανικό speedup (= p) ως γραμμή-τελεία.
   speedup_nolegend.pdf  το ίδιο χωρίς υπόμνημα: στο report μπαίνει κάτω από το total.pdf, με τα ίδια χρώματα
                    και είδη γραμμών, άρα ένα υπόμνημα αρκεί.
-  phases_<έκδ>.pdf οι φάσεις ως προς p, μόνο βασικός τρόπος (οι χρόνοι ανά φάση της εκφώνησης).
+  phases_<έκδ>.pdf οι φάσεις ως προς p, μόνο βασικός τρόπος (οι χρόνοι ανά φάση της εκφώνησης), με τις
+                   μπάρες του 95% διαστήματος του διαμέσου κάθε φάσης. Αυτές υπολογίζονται εδώ, από το ωμό
+                   αρχείο (threads_<ημ>.csv, δίπλα στη σύνοψη) με το scripts/ci.py, γιατί η σύνοψη έχει
+                   διάστημα μόνο για το σύνολο. Είναι φαρδύτερα από του συνόλου: το πλήθος των δειγμάτων
+                   διαλέχτηκε για το σύνολο, και οι μικρές φάσεις θορυβούν πιο πολύ (29/11).
   *_synth.pdf      τα ίδια για τα δύο συνθετικά γραφήματα (p = 1, 4, 8, 15, 16).
 Ένα πάνελ ανά γράφημα. Οι κάθετες γκρι γραμμές: 8 φυσικοί πυρήνες, 16 λογικοί (SMT).
 
@@ -192,7 +196,19 @@ def fig_lines(S, graphs, what, outfile, legend=True):
     plt.close(fig)
 
 
-def fig_phases(S, graphs, version, outfile):
+def load_phase_ci(raw_path):
+    """{(γράφημα, έκδοση, τρόπος, p): {φάση: (κάτω, πάνω)}}: το 95% διάστημα του διαμέσου κάθε φάσης, πάνω
+    στις διεργασίες του σημείου (οι ίδιες τιμές που δίνουν τους διαμέσους της σύνοψης)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from ci import median_ci
+    vals = defaultdict(lambda: defaultdict(list))
+    for r in csv.DictReader(open(raw_path)):
+        for ph in PHASES:
+            vals[(r["graph"], r["version"], r["mode"], int(r["p"]))][ph].append(float(r[ph]))
+    return {k: {ph: median_ci(v) for ph, v in d.items()} for k, d in vals.items()}
+
+
+def fig_phases(S, graphs, version, outfile, PCI=None):
     fig, axes = plt.subplots(1, len(graphs), figsize=(PANEL_W * len(graphs), PANEL_H), squeeze=False)
     for ax, g in zip(axes[0], graphs):
         d = S.get((g, version, "base"))
@@ -202,6 +218,10 @@ def fig_phases(S, graphs, version, outfile):
         for ph, c in zip(PHASES, PCOLOR):
             ys = [max(d[p][ph], 1e-3) for p in ps]
             ax.plot(ps, ys, "-", color=c, lw=1.3, marker="o", ms=2.5, zorder=3)
+            ci = [PCI.get((g, version, "base", p), {}).get(ph) for p in ps] if PCI else []
+            if ci and all(ci):
+                ax.vlines(ps, [max(lo, 1e-3) for lo, _ in ci], [max(hi, 1e-3) for _, hi in ci],
+                          color=c, lw=0.8, alpha=0.7, zorder=2)
         ax.set_yscale("log")
         log_ticks(ax)
         p_axis(ax, ps)
@@ -217,6 +237,8 @@ def fig_phases(S, graphs, version, outfile):
 
 def main():
     S = load(sys.argv[1])
+    raw = sys.argv[1].replace("_summary.csv", ".csv")
+    PCI = load_phase_ci(raw) if raw != sys.argv[1] and os.path.exists(raw) else None
     out = sys.argv[2] if len(sys.argv) > 2 else "figures"
     os.makedirs(out, exist_ok=True)
     suffix = "" if LANG == "en" else "_el"
@@ -228,7 +250,7 @@ def main():
         fig_lines(S, graphs, "speedup", f"{out}/speedup{tag}{suffix}.pdf")
         fig_lines(S, graphs, "speedup", f"{out}/speedup_nolegend{tag}{suffix}.pdf", legend=False)
         for v in ["openmp", "cilk", "pthreads"]:
-            fig_phases(S, graphs, v, f"{out}/phases_{v}{tag}{suffix}.pdf")
+            fig_phases(S, graphs, v, f"{out}/phases_{v}{tag}{suffix}.pdf", PCI)
     print(f"wrote figures in {out}/")
 
 

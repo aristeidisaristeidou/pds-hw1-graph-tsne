@@ -97,8 +97,14 @@ Conventions:
     every run with $p > 16$; `GOMP_SPINCOUNT=3000000` for OpenMP.
 - **Result:**
   - 5,413 processes, 348 points, 10–30 samples each; **328 points within ±5%, 20 unstable**.
-  - Table 2 and Fig. 1: `results/timings/threads_2026-11-28ci_summary.txt` (`scripts/summarize_threads.py`),
+    - Table 2 and Fig. 1: `results/timings/threads_2026-11-28ci_summary.txt` (`scripts/summarize_threads.py`),
     figures by `scripts/plot_threads.py`.
+  - The bars of Fig. 1: every point has its 95% interval. On the three given graphs, 29 of the 234 points of the
+    parallel versions have a half-width above 4% (the bars that are visible), among them all 15 unstable points
+    of these graphs. The intervals of the phases (bottom row; computed by `plot_threads.py` from the raw file
+    with `scripts/ci.py`) are wider, because the number of samples was chosen for the total: Pthreads, base,
+    median half-width walk 1.9%, symmetrization 3.8%, $\beta$ 4.7%, centers 5.3%, attraction 5.8%, build 7.1%;
+    the widest 55% (centers, a phase of 0.03–5.7 ms).
   - Speedup of each phase at 15 threads, base mode, all three versions, over the sequential gcc version: walk
     7.8–8.4× (all five graphs); $\beta$ 8.3–9.0× (weighted) and 1.0–1.6× (unweighted); attraction 2.9–4.1×;
     symmetrization 1.5–1.7× (`k49_norm_10NN`), 3.2× (`synth1M_w`), 2.0–2.8× (`com-Amazon`, `coPapersDBLP`),
