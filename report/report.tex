@@ -314,7 +314,7 @@ when branch A is large, as on \g{coPapersDBLP}. When A is small it can cost a li
 to hide.
 
 \head{Robustness:} To test an unknown graph, we also measured two synthetic graphs of a million nodes,
-\g{synth1M\_w} (weighted, 20\,M nonzeros, no locality) and \g{synth1M\_u} (unweighted), and \g{coPapersDBLP} with
+\g{synth1M\_w} (weighted, 20\,M nonzeros, no locality), \g{synth1M\_u} (unweighted), and \g{coPapersDBLP} with
 its nodes randomly renumbered. On \g{synth1M\_w} the symmetrization was the one phase that did not scale
 (1.2--1.3$\times$, 60\% of the total time~\E{21}), because without locality every lookup in row $j$ misses the cache. We
 therefore added \emph{propagation blocking}~\cite{beamer}: the values $p_{i|j}$ are first written into bins, one bin
