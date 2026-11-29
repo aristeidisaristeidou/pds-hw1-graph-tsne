@@ -27,6 +27,7 @@
 \renewcommand{\textfraction}{0.07}
 \renewcommand{\floatpagefraction}{0.8}
 \usepackage{enumitem}
+\usepackage{multicol}
 \setlist{nosep,leftmargin=1.2em}
 \setlength{\parskip}{2pt}
 \setlength{\parindent}{0pt}
@@ -87,8 +88,7 @@ so that the comparisons at the same $p$ stay paired. 328 of the 348 points met $
 unstable in the data~\E{3}. We report the median and its interval. The data files also give the mean, which is what a
 full t-SNE pays, since it repeats the gradient hundreds of times in one process. A run with one thread that started
 right after a run with 32 threads was 10--25\% slower for under a second~\E{25}, so a pause of 1\,s follows every run with
-more than 16 threads. Everything was measured in one session of 4 hours, including two synthetic graphs of a
-million nodes that test robustness (Section~\ref{sec:results}).
+more than 16 threads. Everything was measured in one session of 4 hours.
 
 \section{Approach}\label{sec:approach}
 We follow the method and the parameters of the assignment~\cite{assign} ($u=10$, $\theta=0.5$, the \T{bh-criterion}{cell criterion with the diagonal of the cell}), which builds on van der Maaten~\cite{vdm} and on Barnes and Hut~\cite{barneshut}.
@@ -292,10 +292,8 @@ only 5.0$\times$.
 
 \head{15 or 16 threads:} When all 16 hardware threads are busy, any background activity of Windows delays one of
 our threads, and the others wait for it at the next barrier. Of the 5,413 processes, 8 took more than twice the
-median of their point. Seven of them ran at 16 threads, and seven ran within two minutes of a check between
-rounds that found Windows busy (load above 15\%), so we attribute them to its background tasks~\E{3}. Such processes barely move
-the median, but they raise the mean\footnote{\g{coPapersDBLP}, OpenMP, optimized: at 16 threads median 96.4\,ms, mean 114.2\,ms (100.6 without the
-one process that was hit); at 15 threads, 92.9 and 94.6\,ms~\E{3}.}, and a slow state
+median of their point. Seven ran at 16 threads, and seven within two minutes of a check that found Windows busy, so we attribute them to its background tasks~\E{3}. Such processes barely move
+the median, but they raise the mean~\E{3}, and a slow state
 can last many iterations within one process (\g{k49\_norm\_10NN}, OpenMP, 16 threads: one process of 200 iterations
 had a median of 13.6\,ms, while the fastest iterations take 7.7\,ms~\E{26}). With one hardware thread left to the
 system, 15 threads is the robust choice. In 34 of the 36 combinations of graph, version and mode, 15 is the best
@@ -304,9 +302,7 @@ other two, 15 threads is 0.7\% and 0.8\% slower than the best~\E{3}. We therefor
 
 \head{Optimized mode:} The bottom rows of Table~\ref{tab:phases} give the totals of the optimized mode at 15
 threads. Compared with the base mode in the same rounds, it is faster by 21\%, 2.6\% and 24\% in Pthreads on
-\g{k49\_norm\_10NN}, \g{com-Amazon} and \g{coPapersDBLP}, and by 7\%, 4\% and 24\% in OpenCilk~\E{4}. In OpenMP, whose optimized mode is fusion alone, the gain at 15
-threads, measured the same way in the final runs, is 4.2\%, 2.8\% and 16.2\%, and at most 0.5\% on the two synthetic
-graphs~\E{3}. The overlap pays
+\g{k49\_norm\_10NN}, \g{com-Amazon} and \g{coPapersDBLP}, and by 7\%, 4\% and 24\% in OpenCilk~\E{4}. In OpenMP, whose optimized mode is fusion alone, the gain is 4.2\%, 2.8\% and 16.2\%~\E{3}. The overlap pays
 when branch A is large, as on \g{coPapersDBLP}. When A is small it can cost a little: OpenCilk with 8 threads on
 \g{com-Amazon} is 3.4\% slower than the base mode (in 8 of 10 rounds); our hypothesis is that A has too little work
 to hide.
@@ -321,14 +317,10 @@ only when the randomly read data would not fit in L3: $8\,\mathrm{nnz}'(1-\lambd
 $\mathrm{nnz}'$ and $n'$ count the nonzeros and rows of the non-uniform rows and $\lambda$ is their locality,
 measured on a sample of rows. Blocking adds a pass over memory, so it is slower where the values already fit in the cache (1.1--3.3$\times$
 in a prototype~\E{21}); the rule keeps it off on the three given graphs, whose values fit in L3
-(\g{k49\_norm\_10NN}) or need no search in row $j$, since all their rows are uniform. In a paired test on \g{synth1M\_w} before
-the final measurement (optimized mode, 3 rounds), it cut the total time at 15 threads by 37--38\% in all three
-versions (Pthreads: 535 to 339\,ms; 366\,ms in the final measurement, Table~\ref{tab:phases})~\E{21}. On \g{synth1M\_u}
+(\g{k49\_norm\_10NN}) or need no search in row $j$, since all their rows are uniform. On \g{synth1M\_w} it cut the total time at 15 threads by 37--38\% in all three versions, in a paired test before the final measurement~\E{21}. On \g{synth1M\_u}
 the optimized mode takes 143, 141 and 148\,ms at 15 threads in OpenMP, OpenCilk and Pthreads (6.2--6.5$\times$)~\E{3}.
 The renumbered \g{coPapersDBLP} makes the sequential attraction 1.66$\times$ slower, but at 15 threads its total
-time in base mode changes by at most 1.4\%; our reading is that with 15 threads the limit is the bandwidth, not
-the latency. In optimized mode it is 19--32\% slower than with the original numbering: without locality, fusion
-and overlap gain little, and the optimized mode is at most 7\% faster than the base mode~\E{3}.
+time in base mode changes by at most 1.4\% (our reading: with 15 threads the limit is the bandwidth, not the latency); in optimized mode it is 19--32\% slower, because without locality fusion and overlap gain little~\E{3}.
 
 \section{Exact sum, prediction, bug}\label{sec:extra}
 % Το σχήμα 2 στο μισό πλάτος, και δίπλα του ο πίνακας της πρόβλεψης (ανεστραμμένος: μία γραμμή ανά φάση).
@@ -364,9 +356,7 @@ total & 691 & 583\\
 \end{minipage}
 \end{figure}
 
-\head{Exact sum:} Without tiling, the data of the exact sum did not fit in L2 and it scaled poorly: on
-\g{k49\_norm\_10NN} with 15 threads, tiling cut its time from 74--90\,ms to 46--49\,ms, depending on the version,
-which is 5.8--6.2$\times$ faster than the sequential exact sum~\E{22}.
+\head{Exact sum:} With 15 threads, tiling (Section~\ref{sec:approach}) cut the exact sum on \g{k49\_norm\_10NN} from 74--90 to 46--49\,ms, 5.8--6.2$\times$ faster than sequentially~\E{22}.
 Still, Barnes--Hut needs only about 460 interactions per point instead of 38,546, so the exact sum wins only below
 $n\approx1{,}400$--$1{,}800$ (Fig.~\ref{fig:crossover}), in every version, with 1 or with 15 threads. On all
 38,547 points Barnes--Hut is 13$\times$ faster sequentially (21.9 against 291\,ms) and 15$\times$ faster with 15
@@ -400,7 +390,8 @@ final\_runs.sh} reruns them); \g{EXPERIMENTS.md} gives the baseline, data and sc
 \g{TECHNIQUES.md} explains the techniques.
 
 {\footnotesize
-\begin{thebibliography}{5}
+% Οι αναφορές σε δύο στήλες: χωρίς αυτό το report δεν χωρούσε στις 4 σελίδες (απόφαση του χρήστη, 29/11).
+\begin{multicols}{2}\begin{thebibliography}{5}
 \setlength{\itemsep}{0pt}
 \bibitem{hoefler} T.~Hoefler and R.~Belli. Scientific benchmarking of parallel computing systems: twelve ways to
 tell the masses when reporting performance results. \href{https://doi.org/10.1145/2807591.2807644}{\emph{SC '15}}, 2015.
@@ -413,5 +404,5 @@ repository).
 \href{https://doi.org/10.1038/324446a0}{\emph{Nature} 324:446--449}, 1986.
 \bibitem{beamer} S.~Beamer, K.~Asanovi\'c and D.~Patterson. Reducing PageRank communication via propagation
 blocking. \href{https://doi.org/10.1109/IPDPS.2017.112}{\emph{IPDPS 2017}}, pages 820--831.
-\end{thebibliography}}
+\end{thebibliography}\end{multicols}}
 \end{document}
