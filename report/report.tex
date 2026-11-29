@@ -212,7 +212,7 @@ total, optimized: OpenMP   & & 8.65 & 6.5 & & 38.5 & 7.1 & & 92.9 & 5.9 & & 409 
 \bottomrule
 \end{tabular}
 \caption{Time of each phase (medians, ms): sequential (gcc) and Pthreads with 15 threads in base mode, and the
-speedup ($\times$). Bottom: total time of each version with 15 threads in optimized mode, and its speedup over the
+speedup ($\times$). The nonzeros of $W$ are twice the edges, since $W$ stores every edge as $(i,j)$ and $(j,i)$. Bottom: total time of each version with 15 threads in optimized mode, and its speedup over the
 sequential gcc version.}
 \label{tab:phases}
 \end{table}
