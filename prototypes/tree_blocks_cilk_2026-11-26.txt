@@ -1,0 +1,90 @@
+### Cilk p=8
+== data/k49_norm_10NN: n 38547, quads 1936
+  μπλοκ = 1 x workers      0.707 ms  [0.662-0.787]
+  μπλοκ = 2 x workers      1.248 ms  [1.217-1.280]
+  μπλοκ = 4 x workers      2.526 ms  [2.450-2.671]
+  μπλοκ = 8 x workers      4.028 ms  [3.912-4.169]
+### Cilk p=15
+== data/k49_norm_10NN: n 38547, quads 1936
+  μπλοκ = 1 x workers      1.274 ms  [1.162-1.512]
+  μπλοκ = 2 x workers      2.180 ms  [2.046-2.371]
+  μπλοκ = 4 x workers      3.870 ms  [3.686-4.037]
+  μπλοκ = 8 x workers      8.451 ms  [8.174-8.674]
+### Cilk p=16
+== data/k49_norm_10NN: n 38547, quads 1936
+  μπλοκ = 1 x workers      1.311 ms  [1.189-1.385]
+  μπλοκ = 2 x workers      2.282 ms  [2.168-2.420]
+  μπλοκ = 4 x workers      4.205 ms  [4.082-4.328]
+  μπλοκ = 8 x workers      9.171 ms  [8.751-9.433]
+### Cilk p=8
+== data/com-Amazon: n 334863, quads 16484
+  μπλοκ = 1 x workers      4.488 ms  [3.834-5.212]
+  μπλοκ = 2 x workers      4.597 ms  [4.296-5.063]
+  μπλοκ = 4 x workers      5.982 ms  [5.614-6.521]
+  μπλοκ = 8 x workers      7.980 ms  [7.580-8.432]
+### Cilk p=15
+== data/com-Amazon: n 334863, quads 16484
+  μπλοκ = 1 x workers      5.226 ms  [4.723-5.853]
+  μπλοκ = 2 x workers      5.925 ms  [5.448-6.593]
+  μπλοκ = 4 x workers      8.156 ms  [7.761-8.848]
+  μπλοκ = 8 x workers     12.235 ms  [11.958-12.851]
+### Cilk p=16
+== data/com-Amazon: n 334863, quads 16484
+  μπλοκ = 1 x workers      5.382 ms  [4.753-6.054]
+  μπλοκ = 2 x workers      5.681 ms  [5.506-6.501]
+  μπλοκ = 4 x workers      8.552 ms  [7.879-8.859]
+  μπλοκ = 8 x workers     12.151 ms  [11.408-12.452]
+### Cilk p=8
+== data/coPapersDBLP: n 540486, quads 39250
+  μπλοκ = 1 x workers      8.413 ms  [7.560-9.286]
+  μπλοκ = 2 x workers      9.372 ms  [8.729-10.335]
+  μπλοκ = 4 x workers     10.338 ms  [9.956-10.707]
+  μπλοκ = 8 x workers     12.642 ms  [12.193-13.104]
+### Cilk p=15
+== data/coPapersDBLP: n 540486, quads 39250
+  μπλοκ = 1 x workers      9.351 ms  [8.699-10.023]
+  μπλοκ = 2 x workers     10.090 ms  [9.737-10.508]
+  μπλοκ = 4 x workers     12.295 ms  [11.999-13.657]
+  μπλοκ = 8 x workers     17.134 ms  [16.753-17.513]
+### Cilk p=16
+== data/coPapersDBLP: n 540486, quads 39250
+  μπλοκ = 1 x workers      9.948 ms  [9.161-10.767]
+  μπλοκ = 2 x workers     10.658 ms  [10.012-11.693]
+  μπλοκ = 4 x workers     12.958 ms  [12.434-13.569]
+  μπλοκ = 8 x workers     17.796 ms  [17.381-18.948]
+### Cilk p=8
+== synthetic n=1000000: n 1000000, quads 46909
+  μπλοκ = 1 x workers     19.353 ms  [18.816-20.296]
+  μπλοκ = 2 x workers     20.454 ms  [19.407-21.199]
+  μπλοκ = 4 x workers     20.645 ms  [20.271-21.340]
+  μπλοκ = 8 x workers     22.736 ms  [22.048-23.871]
+### Cilk p=15
+== synthetic n=1000000: n 1000000, quads 46909
+  μπλοκ = 1 x workers     22.055 ms  [20.990-24.125]
+  μπλοκ = 2 x workers     21.212 ms  [20.573-22.069]
+  μπλοκ = 4 x workers     23.184 ms  [22.713-24.610]
+  μπλοκ = 8 x workers     27.302 ms  [26.553-28.266]
+### Cilk p=16
+== synthetic n=1000000: n 1000000, quads 46909
+  μπλοκ = 1 x workers     21.265 ms  [20.312-21.983]
+  μπλοκ = 2 x workers     21.072 ms  [20.778-22.289]
+  μπλοκ = 4 x workers     24.442 ms  [23.099-25.702]
+  μπλοκ = 8 x workers     27.817 ms  [27.167-28.796]
+### Cilk p=8
+== synthetic n=3000000: n 3000000, quads 137627
+  μπλοκ = 1 x workers     71.154 ms  [67.636-72.625]
+  μπλοκ = 2 x workers     71.988 ms  [69.703-74.336]
+  μπλοκ = 4 x workers     71.760 ms  [69.286-74.009]
+  μπλοκ = 8 x workers     73.397 ms  [71.897-75.815]
+### Cilk p=15
+== synthetic n=3000000: n 3000000, quads 137627
+  μπλοκ = 1 x workers     75.767 ms  [72.441-78.648]
+  μπλοκ = 2 x workers     77.565 ms  [75.334-81.222]
+  μπλοκ = 4 x workers     79.714 ms  [77.537-83.316]
+  μπλοκ = 8 x workers     82.831 ms  [80.202-86.499]
+### Cilk p=16
+== synthetic n=3000000: n 3000000, quads 137627
+  μπλοκ = 1 x workers     72.914 ms  [70.398-80.154]
+  μπλοκ = 2 x workers     74.492 ms  [72.214-80.295]
+  μπλοκ = 4 x workers     77.220 ms  [75.277-80.288]
+  μπλοκ = 8 x workers     79.868 ms  [77.974-85.157]

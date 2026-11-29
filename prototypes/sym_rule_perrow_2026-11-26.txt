@@ -1,0 +1,70 @@
+== data/k49_norm_10NN: n 38547, nnz 618158; non-uniform rows 88%, their mean degree 16.8
+ms  p =               1        2        4        6        8       12       16
+A binary          18.06     9.32     4.67     3.55     2.82     2.10     2.60
+G cursors          4.03     2.24     2.06     2.00     1.90     2.45     4.57
+H compact          3.68     2.43     2.18     2.12     1.81     1.70     3.58
+R per-row          4.58     3.20     1.84     2.62     2.91     2.91     4.93
+G: set-up          0.36     0.44     0.45     0.45     0.47     0.54     1.03
+G: max/mean        1.00     1.03     1.06     1.18     1.17     1.16     1.30
+winner          cursors  cursors  cursors  cursors  cursors   binary   binary   P ok
+
+== data/com-Amazon + random weights: n 334863, nnz 1851744; non-uniform rows 9%, their mean degree 18.2
+ms  p =               1        2        4        6        8       12       16
+A binary          47.09    22.31    11.48     9.07     7.65     6.02     5.57
+G cursors         21.20    13.31    11.07    10.81    11.10    13.25    15.01
+H compact         20.39    11.92     8.30     7.37     6.77     6.74     7.98
+R per-row         23.39    13.09     8.63     8.23     8.05     7.04     8.16
+G: set-up          1.30     0.97     1.21     1.51     2.02     3.07     3.80
+G: max/mean        1.00     1.01     1.03     1.15     1.17     1.06     1.15
+winner          cursors  cursors      tie   binary   binary   binary   binary   P ok
+
+== data/coPapersDBLP + random weights: n 540486, nnz 30491458; non-uniform rows 80%, their mean degree 69.1
+ms  p =               1        2        4        6        8       12       16
+A binary        1059.18   563.06   307.82   238.14   191.02   178.88   188.24
+G cursors        273.74   171.79   133.83   137.08   113.58   115.10   128.11
+H compact        312.48   198.42   149.89   148.32   127.22   121.57   133.61
+R per-row        329.49   205.26   155.98   157.79   125.35   132.85   147.48
+G: set-up         10.77     8.91     9.77    10.15    10.03    12.88    15.70
+G: max/mean        1.00     1.07     1.07     1.08     1.10     1.09     1.09
+winner          cursors  cursors  cursors  cursors  cursors  cursors  cursors   P ok
+
+== synthetic hub n=1000000 deg~16: n 1000000, nnz 15992666; non-uniform rows 79%, their mean degree 17.8
+ms  p =               1        2        4        6        8       12       16
+A binary        1185.58   683.45   464.05   375.18   354.11   343.47   313.88
+G cursors        430.39   353.83   324.98   299.28   328.03   337.81   338.50
+H compact        588.82   438.57   356.29   316.93   341.91   362.64   359.94
+R per-row        695.88   481.61   373.52   370.47   401.95   360.10   364.98
+G: set-up          8.01    11.01    11.77    12.10    13.90    20.40    27.43
+G: max/mean        1.00     1.00     1.03     1.04     1.02     1.01     1.09
+winner          cursors  cursors  cursors  cursors      tie      tie      tie   P ok
+
+== synthetic rand n=1000000 deg~16: n 1000000, nnz 15999852; non-uniform rows 99%, their mean degree 16.1
+ms  p =               1        2        4        6        8       12       16
+A binary        1318.63   738.68   488.97   445.54   388.59   376.16   361.73
+G cursors        566.83   407.09   393.68   395.43   388.71   376.87   394.75
+H compact        744.67   497.86   433.63   447.71   411.86   423.48   448.94
+R per-row        808.10   582.07   458.66   457.68   461.05   427.20   433.74
+G: set-up          9.78    12.34    11.98    11.82    14.16    19.76    28.30
+G: max/mean        1.00     1.00     1.03     1.03     1.02     1.01     1.10
+winner          cursors  cursors  cursors  cursors      tie      tie      tie   P ok
+
+== synthetic rand n=40000 deg~16: n 40000, nnz 639854; non-uniform rows 99%, their mean degree 16.1
+ms  p =               1        2        4        6        8       12       16
+A binary          17.93     8.95     4.65     3.36     2.62     1.99     4.10
+G cursors          3.18     1.91     2.28     1.50     1.75     2.16     6.07
+H compact          4.75     2.12     2.56     1.87     1.81     2.35     4.39
+R per-row          4.26     2.84     2.85     2.10     2.73     2.61     5.47
+G: set-up          0.36     0.46     0.59     0.41     0.47     0.56     0.77
+G: max/mean        1.00     1.02     1.35     1.06     1.25     1.14     1.41
+winner          cursors  cursors  cursors  cursors  cursors      tie   binary   P ok
+
+== synthetic rand n=300000 deg~30: n 300000, nnz 8999504; non-uniform rows 100%, their mean degree 30.0
+ms  p =               1        2        4        6        8       12       16
+A binary         722.27   365.92   214.69   193.87   159.26   153.09   150.85
+G cursors        191.89   142.49   147.05   167.83   164.65   164.59   181.48
+H compact        258.33   172.28   168.77   180.28   179.98   172.44   187.22
+R per-row        293.05   190.14   176.12   179.85   176.02   178.25   187.91
+G: set-up          3.21     4.33     4.42     5.77     5.32     6.17     9.11
+G: max/mean        1.00     1.02     1.06     1.06     1.04     1.01     1.11
+winner          cursors  cursors  cursors  cursors      tie      tie   binary   P ok
+

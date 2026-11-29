@@ -1,0 +1,16 @@
+graph                        n        nnz   nu%     λ  λ_nu  8nnz_nu(1-λ_nu)/L3 blocking   fuse p=1/4/8/15
+synth1M_w              1000000   19998104  92.2  0.00  0.00                8.79      YES   no/no/no/no
+synthF_200k_d64_w       200000   12797892 100.0  0.00  0.00                6.10      YES   no/no/no/no
+synthF_200k_d16_w       200000    3199874  95.7  0.00  0.00                1.46      YES   no/no/no/no
+synthC5h                500000   11255208  66.2  0.60  0.85                0.53       no   no/no/no/no
+synthF_50k_d16_w         50000     799848  95.8  0.00  0.00                0.37       no   no/no/yes/yes
+k49_norm_10NN            38547     618158  92.8  0.00  0.00                0.27       no   yes/yes/yes/yes
+coPapersDBLP            540486   30491458   0.0  0.54  0.00                0.00       no   yes/yes/yes/yes
+com-Amazon              334863    1851744   0.0  0.00  0.00                0.00       no   no/yes/yes/yes
+synth1M_u              1000000    5999986   0.0  0.00  0.00                0.00       no   no/no/no/no
+synthC1h                500000    6786234  41.6  0.63  0.91                0.12       no   no/no/no/no
+synthC5                 500000    6294932  39.6  0.38  0.84                0.19       no   no/no/no/no
+synthC1                 500000    4940136  19.8  0.39  0.91                0.04       no   no/no/no/no
+synthF_200k_d32_w       200000    6399448 100.0  0.00  0.00                3.05      YES   no/no/no/no
+synthF_200k_d8_w        200000    1599964  28.3  0.00  0.00                0.22       no   no/no/no/no
+synthF_200k_d4_w        200000     799986   0.8  0.00  0.00                0.00       no   yes/no/no/no

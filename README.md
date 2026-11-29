@@ -34,7 +34,8 @@ Median total time with 15 threads in optimized mode (ms), and the speedup over t
 | OpenCilk | 8.79 (6.4×) | 39.5 (6.9×) | 86.8 (6.3×) | 398 (6.0×) | 141 (6.5×) |
 | Pthreads | 6.98 (8.0×) | 38.7 (7.0×) | 84.4 (6.5×) | 366 (6.5×) | 148 (6.2×) |
 
-Errors against the reference results, the same in all four versions:
+Errors against the reference results, the same in all versions except $F^{\mathrm{attr}}$ on `com-Amazon`, which
+is 4.3e-15 with clang (OpenCilk):
 
 | | `k49_norm_10NN` | `com-Amazon` | `coPapersDBLP` |
 |---|---|---|---|
@@ -59,13 +60,14 @@ report.
 | `src/pthreads/` | Pthreads version: the same files, `pool.c` / `pool.h` (our thread pool with teams, `par_for`), `grain.h`, `overlap.c`. |
 | `starter/` | The reader of the `.mat` files, from the course template. |
 | `data/` | The three graphs, their $Y_0$ and the reference results (`*.mat`, from the template). Synthetic graphs are generated here and are not in git. |
-| `scripts/` | Measurement sweeps (`sweep_*.sh`, `final_runs.sh`), summaries (`summarize_*.py`), plots (`plot_*.py`), checks (`check_outputs.py`, `agreement.py`), small C programs (`crossover.c`, `embed.c`, `calibrate.c`, `pool_bench.c`, `dump_stages.c`, `test_capped.c`) and helpers (`envcheck.sh`, `ci.py`, `need_runs.py`, `make_synthetic.py`, `make_renumbered.py`). Every script starts with a comment that says what it does and how to run it. |
+| `scripts/` | Measurement sweeps (`sweep_*.sh`, `final_runs.sh`), summaries (`summarize_*.py`), plots (`plot_*.py`), checks (`check_outputs.py`, `agreement.py`), small C programs (`crossover.c`, `embed.c`, `calibrate.c`, `pool_bench.c`, `dump_stages.c`, `test_capped.c`) helpers (`envcheck.sh`, `ci.py`, `need_runs.py`, `make_synthetic.py`, `make_renumbered.py`), and `report_numbers.py`, which prints, from the files of the repository, every number of the report that no other script prints. Every script starts with a comment that says what it does and how to run it. |
 | `results/timings/` | Raw timings (`*.csv`, one row per process), logs and summaries. **The data of the report are the files `*_2026-11-28ci*`.** Older files are earlier studies, kept with the decisions they support. |
 | `results/outputs/` | The saved $\beta$, $F^{\mathrm{attr}}$, $F^{\mathrm{rep}}$, $Z$ of the sequential version for the three graphs (`seq/`), and the agreement table of all versions (`agreement_2026-11-28ci.txt`). |
 | `results/profile/` | Per-thread profiles of the Pthreads version (`make pthreads_prof`). |
 | `results/embedding/` | The final $Y$ of the optional picture, for each graph. |
 | `figures/` | The figures of the report (`total.pdf`, `phases_*.pdf`, `crossover.pdf`, …), also in Greek (`*_el.pdf`), and the t-SNE pictures (`embedding_*.png`). |
-| `report/` | The report (`report.tex`, `report.pdf`). |
+| `prototypes/` | Throwaway programs that measured alternatives before a choice, with their printed results (`*.txt`, `*.csv`); copied from outside the repository (one small fix, noted there). Their own `README.md` says what each measured and against which commit it was built. |
+| `report/` | The report (`report.tex`, `report.pdf`), and `numbers_inventory.md`, a check of every number of the report against its data file (in Greek). |
 | `slides/` | The presentation. |
 | `NOTES.md` | The work journal: bugs, design decisions and the measurements behind them, the prediction for `coPapersDBLP`, and how the AI assistant was used and what it got wrong. |
 | `CLAUDE.md` | The working state kept for the AI assistant (in Greek). |

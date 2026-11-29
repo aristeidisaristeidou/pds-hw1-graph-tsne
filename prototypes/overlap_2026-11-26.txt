@@ -1,0 +1,40 @@
+Overlap of the two independent branches (A = beta + symmetrize + attraction, R = tree build +
+centers + walk). 2026-11-26, performance mode, built against d473bbe (code = c40078c).
+Programs: overlap.c (overlap_omp, overlap_cilk), overlap_interference.sh, count_threads.c.
+Medians, ms.
+
+1. OpenMP, nested teams (A gets kA threads, R gets 16 - kA), coPapersDBLP, p = 16
+   serial (repo binary, same session)                      ~119-122
+   overlap in the same process as serial runs, kA=4/8         195 / 163   (serial there: 177!)
+   same, GOMP_SPINCOUNT=INFINITE                              188 / 164   (serial: 119)
+   overlap alone in its process (NOSERIAL), kA=4/6/8/10       166 / 152 / 147 / 162
+   NOSERIAL + GOMP_SPINCOUNT=INFINITE, kA=4/6/8/10            160 / 162 / 150 / 154
+   R alone in its nested team (SKIP=A), 12 / 8 threads        103 / 104  (flat: ~68 / ~86)
+   A alone in its nested team (SKIP=R), 4 / 8 threads         52.7 / 44.3 (flat: 54.8 / 46.9)
+   pthread_create calls: nested overlap ~158 per run (475 for 2 runs, 791 for 4);
+   repo OpenMP binary: 15 in total.
+   => libgomp creates new threads for every nested parallel region, and with more managed
+      threads than CPUs it throttles spinning (barriers sleep at once: serial 177 -> 119 with
+      GOMP_SPINCOUNT=INFINITE).
+
+2. OpenCilk, cilk_spawn of R, A in the continuation, 16 workers, 7 rounds
+                    serial   overlap   A ends   R ends
+   k49_norm_10NN     10.84      9.71     9.66     8.04
+   com-Amazon        40.93     39.82     7.56    39.18
+   coPapersDBLP     120.09    119.02    60.40   117.32
+   => -10% / -3% / -1%. Work stealing sends workers to A as eagerly as to R, though A does not
+      get faster beyond ~6-8 threads (A ends at 60 ms, as if alone; R mostly runs after it).
+
+3. Hardware interference, two processes at the same time (flat OpenMP, no nesting), 15+ rounds
+                                   alone    while the other runs
+   coPapersDBLP  R, 12 threads      69.4     77.8  (+12%)
+                 A,  4 threads      53.1     75.5  (+42%)
+   com-Amazon    R, 12 threads      39.1     48.2  (+23%)  (A runs the whole time here; in a
+                 A,  4 threads       6.0      8.8           real overlap only for ~9 ms)
+   k49           R,  8 threads       4.3      7.7
+                 A,  8 threads       7.3      8.7
+   k49           R,  4 threads       7.1     10.8
+                 A, 12 threads       5.9      7.8
+   => with a perfect overlap: coPapersDBLP ~79 ms vs ~120 serial (-35%); k49 ~8-9 vs ~9.1
+      (OpenMP serial); com-Amazon small (A is ~6 ms of ~40; estimate ~38 vs ~41 if A's threads
+      join the walk when A ends).
