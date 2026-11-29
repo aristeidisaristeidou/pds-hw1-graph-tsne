@@ -174,6 +174,23 @@ k49, com-Amazon, coPapersDBLP, synth1M_w· «τι περιορίζει κάθε 
   μόνος του «Keep my email addresses private» και «Block command line pushes that expose my email». Το `gh` δεν
   έχει scope `user`, και το «Block» δεν υπάρχει στο API.
 
+**Έγιναν 29/11 απόγευμα:**
+- **Εικόνα** (`79012d0`): `scripts/embed.c` (`make embed`) και `scripts/plot_embedding.py`, στο
+  `figures/embedding_*.png`, με τα δεδομένα στο `results/embedding/`.
+  - 500 επαναλήψεις από το Y0 με Pthreads.
+  - Γείτονες (10-NN) με ίδιο label: k49 50% → 75%, com-Amazon 78% → 85%.
+  - Σε PNG, όχι PDF: ο αναγνώστης του PDF έβγαζε ψεύτικες λωρίδες.
+- **README** (`4605666`): νέο, στα αγγλικά· η εκφώνηση πήγε στο `ASSIGNMENT.md`.
+- **Τα αποτελέσματα του seq για τα 3 γραφήματα μπήκαν στο git** (35 MB· `.gitignore` με εξαίρεση).
+- `envcheck.sh`: χωρίς `powershell.exe` παραλείπει τους ελέγχους, ώστε να μπορεί κάποιος άλλος να τρέξει τις
+  σαρώσεις.
+- `check_outputs.py`: παραλείπει τα γραφήματα χωρίς αρχείο αναφοράς.
+- **Δοκιμή του «Block command line pushes»:** commit με το hotmail πάνω στο `origin/main`, push στο branch
+  `email-test`. **Πέρασε**, και το branch σβήστηκε αμέσως. Ο χρήστης πρέπει να ελέγξει στο Settings → Emails αν
+  είναι τσεκαρισμένα και τα δύο, αν το hotmail είναι στη λίστα «Verified», και ποιο είναι «Primary». Μετά
+  ξανακάνουμε τη δοκιμή.
+- Εκκρεμεί το PDF του report: η λεζάντα του Table 2 (nonzeros) δεν έχει μπει ακόμα στο χτισμένο PDF.
+
 **Στρατηγική του τέλους (με αυτή τη σειρά):**
 1. Report, slides, README, αποτελέσματα του seq στο git (`.gitignore`), το 7 (prototypes / νούμερα χωρίς δεδομένα).
 2. **Αντικατάσταση του email σε όλα τα commits** (hotmail ×127 και gmail ×1, το αρχικό) με το noreply. Πρώτα
