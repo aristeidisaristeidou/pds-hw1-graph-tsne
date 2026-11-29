@@ -19,7 +19,8 @@ Contents:
 [The machine](#the-machine) ·
 [SMT](#smt) · [memory hierarchy](#memory-hierarchy) · [locality](#locality) ·
 [Measuring](#measuring) ·
-[confidence interval of the median](#ci-median) · [median and mean](#median-mean) ·
+[warm-up and whole runs](#warm-up) · [confidence interval of the median](#ci-median) ·
+[median and mean](#median-mean) ·
 [floating-point order](#fp-order) · [compiler flags](#compiler-flags)
 
 ---
@@ -377,6 +378,20 @@ Contents:
 
 ## Measuring
 
+<a id="warm-up"></a>
+### Warm-up and timing whole runs
+
+- **Warm-up:** the first computation in a process pays costs that later ones do not. The first write to newly
+  allocated memory makes the operating system find and map a page; the threads of OpenMP and OpenCilk start;
+  data and code come into the caches. Right after a restart of WSL2, the tree build of `com-Amazon` took 93 ms
+  instead of 18 (recorded in `NOTES.md`, "Μετρήσεις που έλεγαν ψέματα"). So every process computes the gradient
+  once without timing it, and then times 5 runs ([E3]).
+- **Whole runs, not one phase repeated:** a phase timed many times in a row finds its data in the cache, left
+  there by its own previous run; in a real run other phases come in between and push them out. The same tree
+  build measured 8 ms this way, and 18 ms inside whole runs (same note). So every timed run computes the whole
+  gradient, phase after phase, and each phase is timed inside it.
+- **Code:** `common/main.c` (option `-t R`).
+
 <a id="ci-median"></a>
 ### Confidence interval of the median
 
@@ -411,11 +426,26 @@ Contents:
 <a id="compiler-flags"></a>
 ### Compiler flags
 
-- `-O3 -march=native`: full optimization for this processor (AVX2, FMA).
-- `-ffp-contract=fast`: allows FMA. gcc does this by default; clang (OpenCilk) only with the flag: without it
-  the walk of clang was 12–15% slower than that of gcc, with it ~4% (26.4 → 24.6 ms, gcc 23.5; `NOTES.md`,
-  26/11). Same flags in every version.
-- `-ffast-math`: allows reordering and a vector `exp`; only in `common/bisect.c`, because elsewhere it would
-  change results and remove checks for infinities. OpenCilk also needs `-fveclib=libmvec`.
-- `-fopenmp-simd`: honours `#pragma omp simd` without starting threads.
-- **Code:** `Makefile` (`make info` prints them).
+Every version is compiled with the same flags, so that the versions differ only in how they run in parallel
+(the compiler is gcc 13.3, and clang 19.1.7 for OpenCilk).
+
+- `-O3`: the highest standard level of optimization. Among other things the compiler inlines small functions,
+  unrolls loops, and turns loops into [SIMD](#simd) code when it can prove that this gives the same result.
+- `-march=native`: generate code for the processor of the machine that compiles, using all its instructions
+  (here AVX2 and FMA). The program may then not run on an older processor.
+- `-ffp-contract=fast`: let the compiler fuse a multiplication and an addition into one FMA instruction, which
+  is faster and rounds once instead of twice (so the last bit can differ). gcc does it by default with
+  `-std=gnu11`, clang only with this flag: without it the walk of clang was 12–15% slower than that of gcc, with
+  it ~4% (26.4 → 24.6 ms, gcc 23.5; `NOTES.md`, 26/11).
+- `-fopenmp-simd`: obey the `#pragma omp simd` lines ("vectorize this loop") without starting any threads. We use
+  it in the loop of the [exact sum](#exact-sum), in every version.
+- `-ffast-math`: let the compiler treat floating-point numbers like real numbers: reorder sums, and assume that
+  no infinity or NaN appears. This lets it call a vector `exp` (4 values at once) in the [bisection](#bisection):
+  62 → 28 ms on `k49_norm_10NN`, with the same $\beta$ (`NOTES.md`, 17/11). We use it **only** in
+  `common/bisect.c`: elsewhere the reordering would change results, and under it a test for infinity
+  (`isinf`) is not reliable, so `bisect.c` keeps a flag instead. clang also needs `-fveclib=libmvec` to call the
+  vector `exp` of glibc.
+- `-std=gnu11`: the C11 standard with the GNU extensions.
+- `-fopenmp`, `-fopencilk`, `-pthread`: turn on OpenMP, OpenCilk or POSIX threads; each only in its own version.
+- `-Wall -Wextra`: more warnings; they do not change the code.
+- **Code:** `Makefile`; `make info` prints the compilers and flags in use.

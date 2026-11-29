@@ -1,7 +1,6 @@
 % report.tex -- PDS 2026, Homework 1: one t-SNE gradient with Barnes--Hut, in four versions.
 % Build: cd report && latexmk -pdf report.tex   (figures from ../figures, made by scripts/final_runs.sh)
-% Draft 4 (29/11 βράδυ): κάθε νούμερο ελεγμένο στο αρχείο του (numbers_inventory.md), σημάδια [E#] προς το
-% EXPERIMENTS.md και links των τεχνικών προς το TECHNIQUES.md. (Draft 2: ομαλή γραφή, links, σχήματα στο τελικό μέγεθος.)
+% Draft 2 (29/11): flowing prose instead of compressed phrases, \cite/\ref links, figures at their final size.
 \documentclass[10pt,a4paper]{article}
 \usepackage[a4paper,margin=1.7cm,top=1.5cm,bottom=1.6cm]{geometry}
 \usepackage[T1]{fontenc}
@@ -50,20 +49,20 @@ Aristeidis Aristeidou, AEM 11113 \quad PDS 2026, Homework 1 \quad
 \end{center}
 
 \section{Setup}\label{sec:setup}
-\head{Machine:} All measurements ran on a laptop with an AMD Ryzen 9 5900HX: 8 cores with two hardware threads
+\head{Machine:} All measurements ran on a laptop with an AMD Ryzen 9 5900HX: 8 cores with two \T{smt}{hardware threads}
 each (16 in total), 512\,KB of L2 cache per core, 16\,MB of shared L3, and 15.4\,GB of RAM, of which 10\,GB are
 given to WSL2 (Ubuntu 24.04). The sequential,
 OpenMP and Pthreads versions are compiled with gcc 13.3 and the OpenCilk version with OpenCilk 3.0 (clang 19.1.7),
-all with the same flags: \g{-O3 -march=native -ffp-contract=fast -fopenmp-simd}. Only the file of the bisection also
-uses \g{-ffast-math}, so that the compiler vectorizes \g{exp}. A small benchmark (\g{make calibrate}) shows the
-limits of the machine: the read bandwidth is 11.7\,GB/s with one thread, peaks at 37.7\,GB/s with 4 threads and
+all with the \T{compiler-flags}{same flags}: \g{-O3 -march=native -ffp-contract=fast -fopenmp-simd}. Only the file of the \T{bisection}{bisection} also
+uses \g{-ffast-math}, so that the compiler vectorizes \g{exp}. A small benchmark (\g{make calibrate}) shows the limits of the machine: the \T{memory-hierarchy}{read bandwidth} is 11.7\,GB/s with one thread, peaks at 37.7\,GB/s with 4 threads and
 falls to 24.3\,GB/s with 16, while the arithmetic throughput grows $8.4\times$ from 1 to 16 threads~\E{1}.
 Every measured number below is followed by such a tag, a link to the entry of \g{EXPERIMENTS.md} in the
 repository that gives its baseline, its data and the script that prints it; terms in blue link to their
 explanation in \g{TECHNIQUES.md}.
 
 \head{How we measure:} One run of the program is one process. It reads the graph, computes the gradient once to
-warm up and then 5 more times, timing every phase, and reports the median of the 5 runs. This median is one
+\T{warm-up}{warm up} (the first run pays one-time costs, such as the first writes to new memory and starting the
+threads) and then 5 more times, timing every phase, and reports the median of the 5 runs. This median is one
 \emph{sample}. The runs inside one process are not independent. At 16 threads on \g{k49\_norm\_10NN}, a process
 took either 8.4--9.9\,ms or 11--14\,ms (the median of its 9 runs, in 39 of 40 processes), so a slow process is
 slow in most of its runs~\E{2}. More runs in one process would only measure the same luck
@@ -88,13 +87,12 @@ more than 16 threads. Everything was measured in one session of 4 hours, includi
 million nodes that test robustness (Section~\ref{sec:results}).
 
 \section{Approach}\label{sec:approach}
-We follow the method and the parameters of the assignment~\cite{assign} ($u=10$, $\theta=0.5$, the cell criterion
-with the diagonal of the cell), which builds on van der Maaten~\cite{vdm} and on Barnes and Hut~\cite{barneshut}.
+We follow the method and the parameters of the assignment~\cite{assign} ($u=10$, $\theta=0.5$, the \T{bh-criterion}{cell criterion with the diagonal of the cell}), which builds on van der Maaten~\cite{vdm} and on Barnes and Hut~\cite{barneshut}.
 
 \head{Graph and $P$:} We keep $W$ in \T{csr}{compressed sparse row (CSR)} format with 32-bit indices. For each row $i$,
-$\beta_i$ is found by \T{bisection}{bisection}: it starts from $\beta=1$, doubles until the target entropy is bracketed, and
+$\beta_i$ is found by bisection: it starts from $\beta=1$, doubles until the target entropy is bracketed, and
 stops after at most 100 steps. The entropy needs only two sums of exponentials over the row, so each step of the
-bisection costs one pass of \g{exp}, which is vectorized with AVX2. A row with $d_i\le u$, or with all its weights
+bisection costs one pass of \g{exp}, which is vectorized with \T{simd}{AVX2}. A row with $d_i\le u$, or with all its weights
 equal, is \T{uniform-rows}{\emph{uniform}}: $p_{j|i}=1/d_i$ and $\beta_i=0$, and nothing is stored for it. All rows of the two
 unweighted graphs are uniform.
 
@@ -118,7 +116,7 @@ square, and a \T{radix-sort}{radix sort} orders the points by key. The points of
 are found from the next two bits of the keys. Cells with more than $m$ points are split, level by level, and the
 centers of mass are summed from the leaves up. The four children of a cell are stored together, as one 128-byte
 \T{quads}{\emph{quad}} with their centers of mass, their numbers of points and their level, which gives their
-size, so the walk tests all four with one \T{simd}{AVX2} operation. In the sequential walk, a leaf capacity of 32
+size, so the walk tests all four with one AVX2 operation. In the sequential walk, a leaf capacity of 32
 is as fast as 16, and 64 is slower; a fixed grid is as fast as the adaptive tree on the three graphs~\E{10}, but
 much slower when points crowd together. With 10\%
 of the points of \g{com-Amazon} moved into a small blob, the sequential walk took 644\,ms on the fixed grid and
@@ -127,7 +125,7 @@ a blob), the whole repulsion took
 4,297 against 1,026\,ms sequentially ($4.2\times$), and 685 against 144\,ms with 16 threads ($4.8\times$)~\E{11}. So we
 kept the adaptive tree.
 
-\head{Walk:} Each point traverses the tree with an explicit stack, and \T{bh-criterion}{accepts a cell} when the cell's diagonal
+\head{Walk:} Each point traverses the tree with an explicit stack, and accepts a cell when the cell's diagonal
 divided by its distance from the point is below $\theta=0.5$. The points are visited in Morton
 order, so consecutive points visit the same cells and find them in cache. Compared with the input order, this
 made the sequential walk $1.7\times$ faster on \g{k49\_norm\_10NN} and $2.3\times$ on \g{com-Amazon}. Storing the
@@ -260,10 +258,10 @@ it scales 7.8--8.4$\times$ in every version and graph, as much as the arithmetic
 ($8.4\times$ with 16 threads on 8 cores). \emph{$\beta$} is also limited by arithmetic on the weighted graphs,
 because of the \g{exp}, and scales 8.3--9.0$\times$. On the unweighted graphs it only reads the weights to check
 that they are equal, so it scales like memory (1.0--1.6$\times$). The \emph{attraction} reads $P$ in order and
-gathers the $y_j$, so it is bounded by the \T{memory-hierarchy}{read bandwidth}: it scales 2.9--4.1$\times$, while the bandwidth itself
+gathers the $y_j$, so it is bounded by the read bandwidth: it scales 2.9--4.1$\times$, while the bandwidth itself
 grows only 3.2$\times$ (at 4 threads) and then falls~\E{1}. The \emph{symmetrization} reads, for every nonzero, a value
 from another row. On weighted graphs that value is $p_{i|j}$, a random access (1.5--1.7$\times$ on
-\g{k49\_norm\_10NN}, 3.2$\times$ on \g{synth1M\_w} with blocking); on unweighted graphs it is only the degree $d_j$
+\g{k49\_norm\_10NN}, 3.2$\times$ on \g{synth1M\_w} with \T{propagation-blocking}{blocking}); on unweighted graphs it is only the degree $d_j$
 (2.0--2.8$\times$ on \g{com-Amazon} and \g{coPapersDBLP}, 4.0--5.0$\times$ on \g{synth1M\_u}). The \emph{tree build} makes radix
 passes over memory and has a barrier per level; it scales 1.7--3$\times$. The \emph{centers} have little work per
 level and scale 2.1--3.4$\times$.
@@ -275,7 +273,7 @@ neighbours is 11,245, 96,363 and 70~\E{8}. Overall, \g{k49\_norm\_10NN}, where $
 6.5$\times$, while \g{coPapersDBLP}, which at 15 threads spends half of its time in memory-bound phases, reaches
 only 5.0$\times$.
 
-\head{15 or 16 threads:} When all 16 \T{smt}{hardware threads} are busy, any background activity of Windows delays one of
+\head{15 or 16 threads:} When all 16 hardware threads are busy, any background activity of Windows delays one of
 our threads, and the others wait for it at the next barrier. Of the 5,413 processes, 8 took more than twice the
 median of their point. Seven of them ran at 16 threads, and seven ran within two minutes of a check between
 rounds that found Windows busy (load above 15\%), so we attribute them to its background tasks~\E{3}. Such processes barely move
@@ -300,7 +298,7 @@ to hide.
 \g{synth1M\_w} (weighted, 20\,M nonzeros, no locality) and \g{synth1M\_u} (unweighted), and \g{coPapersDBLP} with
 its nodes randomly renumbered. On \g{synth1M\_w} the symmetrization was the one phase that did not scale
 (1.2--1.3$\times$, 60\% of the total time~\E{21}), because without locality every lookup in row $j$ misses the cache. We
-therefore added \T{propagation-blocking}{\emph{propagation blocking}}~\cite{beamer}: the values $p_{i|j}$ are first written into bins, one bin
+therefore added \emph{propagation blocking}~\cite{beamer}: the values $p_{i|j}$ are first written into bins, one bin
 per block of destination rows, and each bin is then placed into $P$ while it is in cache. A rule chooses blocking
 only when the randomly read data would not fit in L3: $8\,\mathrm{nnz}'(1-\lambda)>L3$ and $64\,p\,n'>L3$, where
 $\mathrm{nnz}'$ and $n'$ count the nonzeros and rows of the non-uniform rows and $\lambda$ is their locality,
