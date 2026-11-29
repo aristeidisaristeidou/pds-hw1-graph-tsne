@@ -88,17 +88,45 @@ Contents:
 <a id="propagation-blocking"></a>
 ### Propagation blocking
 
-- **What:** a way to do scattered reads or writes in two cache-friendly passes (Beamer et al., IPDPS 2017).
-- **How:** pass 1 reads $P$ row by row and writes each value $p_{i|j}$ into the *bin* of its destination
-  block of rows (a bin = a block of rows small enough for the cache); pass 2 takes one bin at a time and puts
-  its values in place, while that part of $P$ is in cache.
-- **Pros:** on a graph without locality every lookup in row $j$ was a cache miss; with blocking the
-  symmetrization of `synth1M_w` scales 3.2× instead of 1.2–1.3×, and the total at 15 threads falls 37–38%
-  ([E21]).
-- **Cons:** an extra pass and extra memory; it loses on graphs whose data fit in L3 or have locality. A rule
-  picks it only when the randomly read data would not fit in L3 ($8\,\mathrm{nnz}'(1-\lambda) > L3$ and
-  $64\,p\,n' > L3$); it is never picked on the three given graphs.
-- **Code:** `common/kernels.h` (`symblock_*`), `<version>/pmatrix.c`.
+- **The problem it solves:** the [symmetrization](#cursors) needs, for every nonzero $(i, j)$, the value
+  $p_{i|j}$, which is stored in row $j$. Take a row with neighbours 3, 40,018 and 912,345: it needs one value from
+  each of these three rows, which lie far apart in memory. If the graph has [locality](#locality), the neighbours
+  of consecutive rows are close, and those rows are already in the cache. Without locality they can be anywhere:
+  on `synth1M_w` the values take 20 M × 8 bytes = 160 MB, ten times the L3, so almost every lookup misses the
+  cache and waits for main memory. More threads do not help much, because they all wait for memory: before
+  blocking, this phase scaled only 1.2–1.3× at 15 threads and took ~60% of the total time ([E21]).
+- **The idea** (Beamer et al., IPDPS 2017): instead of fetching ("pulling") each value from a random place, first
+  send ("push") every value to where it is needed, sorted by destination, like sorting letters by postcode
+  before delivering them. The destination rows are split into $B$ *bins*.
+  1. **Count:** how many values each block of source rows sends to each bin, then a [prefix sum](#prefix-sum)
+     that gives where each (block, bin) writes.
+  2. **Scatter:** the rows $j$ are read in order, and each value $p_{i|j}$ is appended, together with $i$, to the
+     bin of the row $i$ that needs it. Each bin is written sequentially, which is fast.
+  3. **Place:** one bin at a time. A bin holds few rows, so its part of $P$ fits in L2, and every value goes to its
+     place without a cache miss. The values reach each row in order, so one cursor per row is enough.
+
+  The random reads have become sequential passes, and $P$ is bit-identical to the result without blocking.
+- **Size of a bin:** $B = 32\,\mathrm{nnz}/\mathrm{L2}$ bins, so that the data of one bin (about 32 bytes per
+  value) are about the size of L2.
+- **When (the rule):** blocking adds a pass over memory and writes the bins, so it loses wherever the values already
+  fit in the cache or have locality: 1.1–3.3× slower in a prototype ([E21]). It is used only when both hold:
+  - $8\,\mathrm{nnz}'(1-\lambda) > \mathrm{L3}$: the values that would be read at random do not fit in L3.
+    $\mathrm{nnz}'$ counts the nonzeros of the non-uniform rows (only those need a lookup), and $\lambda$ is their
+    locality, measured on a sample of rows (0 for a randomly numbered graph);
+  - $64\,p\,n' > \mathrm{L3}$: without blocking, each of the $p$ blocks of rows keeps about one cache line (64
+    bytes) for each of the $n'$ non-uniform rows it reads; if all of them fit in L3, there are no misses to save.
+    This condition came from a measurement with 1 thread, where blocking was 4–7% slower on two graphs of 200 k
+    nodes.
+
+  The rule chose correctly in every measurement of the prototype but one (+5%, 1 thread), and on 3 graphs that
+  were not used to make it.
+- **On the given graphs it is never used:** `k49_norm_10NN` is small (its values, about 5 MB, fit in L3), and on
+  `com-Amazon` and `coPapersDBLP` every row is [uniform](#uniform-rows), so $p_{i|j} = 1/d_j$ needs no search in
+  row $j$. It is there for an unknown graph: the assignment may ask for "a couple more graphs of about a million
+  nodes, weighted or not".
+- **Result:** on `synth1M_w` the symmetrization scales 3.2× instead of 1.2–1.3×, and the total time at 15 threads
+  falls by 37–38% ([E21]).
+- **Code:** `common/kernels.h` (`symblock_*`, `symblock_pays`), `<version>/pmatrix.c`.
 
 <a id="gather"></a>
 ### Attraction as one pass with gathers

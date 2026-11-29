@@ -313,15 +313,17 @@ when branch A is large, as on \g{coPapersDBLP}. When A is small it can cost a li
 \g{com-Amazon} is 3.4\% slower than the base mode (in 8 of 10 rounds); our hypothesis is that A has too little work
 to hide.
 
-\head{Robustness:} To test an unknown graph, we also measured two synthetic graphs of a million nodes,
+\head{Robustness:} The assignment warns that it may ask for ``a couple more graphs of about a million nodes,
+weighted or not''~\cite{assign}. To test such an unknown graph, we also measured two synthetic graphs of a million nodes,
 \g{synth1M\_w} (weighted, 20\,M nonzeros, no locality), \g{synth1M\_u} (unweighted), and \g{coPapersDBLP} with
 its nodes randomly renumbered. On \g{synth1M\_w} the symmetrization was the one phase that did not scale
-(1.2--1.3$\times$, 60\% of the total time~\E{21}), because without locality every lookup in row $j$ misses the cache. We
-therefore added \emph{propagation blocking}~\cite{beamer}: the values $p_{i|j}$ are first written into bins, one bin
+(1.2--1.3$\times$, 60\% of the total time~\E{21}), because without locality every lookup in row $j$ misses the cache. We therefore added \T{propagation-blocking}{\emph{propagation blocking}}~\cite{beamer}: the values $p_{i|j}$ are first written into bins, one bin
 per block of destination rows, and each bin is then placed into $P$ while it is in cache. A rule chooses blocking
 only when the randomly read data would not fit in L3: $8\,\mathrm{nnz}'(1-\lambda)>L3$ and $64\,p\,n'>L3$, where
 $\mathrm{nnz}'$ and $n'$ count the nonzeros and rows of the non-uniform rows and $\lambda$ is their locality,
-measured on a sample of rows. It is never chosen on the given graphs. In a paired test on \g{synth1M\_w} before
+measured on a sample of rows. Blocking adds a pass over memory, so it is slower where the values already fit in the cache (1.1--3.3$\times$
+in a prototype~\E{21}); the rule keeps it off on the three given graphs, whose values fit in L3
+(\g{k49\_norm\_10NN}) or need no search in row $j$, since all their rows are uniform. In a paired test on \g{synth1M\_w} before
 the final measurement (optimized mode, 3 rounds), it cut the total time at 15 threads by 37--38\% in all three
 versions (Pthreads: 535 to 339\,ms; 366\,ms in the final measurement, Table~\ref{tab:phases})~\E{21}. On \g{synth1M\_u}
 the optimized mode takes 143, 141 and 148\,ms at 15 threads in OpenMP, OpenCilk and Pthreads (6.2--6.5$\times$)~\E{3}.
@@ -336,7 +338,8 @@ and overlap gain little, and the optimized mode is at most 7\% faster than the b
 \begin{minipage}[t]{0.49\textwidth}\centering
 \includegraphics[width=\textwidth]{../figures/crossover.pdf}
 \caption{Time of the exact $O(n^2)$ sum divided by the time of Barnes--Hut (tree build, centers and walk), for the
-first $n$ points of \g{k49\_norm\_10NN}; below 1 the exact sum is faster. Solid lines: 1 thread; dashed: 15 threads~\E{5}.}
+first $n$ points of \g{k49\_norm\_10NN}; below 1 the exact sum is faster. The orange band marks where the curves cross 1,
+$n$ = 1,418--1,793. Solid lines: 1 thread; dashed: 15 threads~\E{5}.}
 \label{fig:crossover}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.47\textwidth}\centering\small

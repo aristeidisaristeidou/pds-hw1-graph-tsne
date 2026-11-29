@@ -384,7 +384,10 @@ sequential, medians of 5 whole runs after a warm-up):
 - **Before** (2026-11-27, `scripts/sweep_synth.sh`, 3 rounds): on `synth1M_w`, Pthreads, 15 threads, total
   586 ms, of which the symmetrization 327–365 ms (sequentially 433: **1.2–1.3×**, about 60% of the total).
   Data: `results/timings/synth_2026-11-27.csv`.
-- **Prototype** (`prototypes/symblock.c`, 27/11): 9 graphs, $p$ = 1–15, bins of 16–4096 rows; the rule was
+- **Prototype** (`prototypes/symblock.c`, 27/11): 9 graphs, $p$ = 1–15, bins of 16–4096 rows. Blocking won on
+  `synth1M_w` (0.40–0.46 of the time without it at $p \ge 4$) and lost where the data fit in L3 or have locality:
+  1.1–3.3× slower on `k49_norm_10NN`, a 50 k graph, `synthC5h` and every unweighted graph
+  (`prototypes/symblock_2026-11-27.txt`). The rule was
   checked against the prototype's measurements on 15 graphs, 3 of them not used to make it
   (`prototypes/symblock_rule.py`, `symblock_rule_2026-11-27.txt`, `symblock_oos_2026-11-27.csv`).
 - **In the repository** (2026-11-28 ~00:00, before [E3], optimized mode, 3 rounds; rule against
