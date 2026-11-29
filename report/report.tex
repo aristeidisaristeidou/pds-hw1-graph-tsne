@@ -46,7 +46,7 @@ Aristeidis Aristeidou, AEM 11113 \quad PDS 2026, Homework 1 \quad
 \section{Setup}\label{sec:setup}
 \head{Machine:} All measurements ran on a laptop with an AMD Ryzen 9 5900HX: 8 cores with two hardware threads
 each (16 in total), 512\,KB of L2 cache per core, 16\,MB of shared L3, and 15.4\,GB of RAM, of which 10\,GB are
-given to WSL2 (Ubuntu 24.04). The laptop was on AC power, in the Windows ``Best performance'' mode. The sequential,
+given to WSL2 (Ubuntu 24.04). The sequential,
 OpenMP and Pthreads versions are compiled with gcc 13.3 and the OpenCilk version with OpenCilk 3.0 (clang 19.1.7),
 all with the same flags: \g{-O3 -march=native -ffp-contract=fast -fopenmp-simd}. Only the file of the bisection also
 uses \g{-ffast-math}, so that the compiler vectorizes \g{exp}. A small benchmark (\g{make calibrate}) shows the
@@ -55,15 +55,22 @@ falls to 24.3\,GB/s with 16, while the arithmetic throughput grows $8.4\times$ f
 
 \head{How we measure:} One run of the program is one process. It reads the graph, computes the gradient once to
 warm up and then 5 more times, timing every phase, and reports the median of the 5 runs. This median is one
-\emph{sample}. The runs of one process tend to be fast or slow together, so we take many processes rather than
-more runs in one. Every point of the results (a graph, a version, a mode and a number of threads $p$) gets between
-10 and 30 samples, collected in rounds. The order of the points rotates from round to round, and before each graph
-a script checks the CPU load of Windows (below 15\%), the power mode and the AC power, and waits otherwise.
+\emph{sample}. The runs inside one process are not independent. At 16 threads on \g{k49\_norm\_10NN}, the median
+of the 9 runs of a process was either about 8.7\,ms or 12--14\,ms, so a slow process is slow in most of its runs
+(\g{results/timings/priority\_2026-11-27\_8r.csv}). More runs in one process would only measure the same luck
+again; we take many processes instead. Every point of the results (a graph, a version, a mode and a number of
+threads $p$) gets between 10 and 30 samples, collected in rounds, in an order that rotates from round to round.
+Before each graph a script checks that Windows is idle (CPU load below 15\%), on AC power and in its ``Best
+performance'' mode, and waits otherwise. Each check is there for a reason we saw: an antivirus scan that started
+while the laptop was idle took about 4 CPUs and made the parallel runs 70\% to 3$\times$ slower, and the laptop
+once went to sleep in the middle of a sweep.
 
-The number of samples follows a two-stage rule recommended by Hoefler and Belli~\cite{hoefler}. Every point first
-gets 10 samples. From these, and only once, each point gets as many more as it needs for the 95\% confidence
-interval of its median to be within $\pm5\%$, up to 30 in total. The interval comes from the order statistics of
-the samples, so it assumes no distribution. All points with the same graph and $p$ get the same number of samples,
+Following Hoefler and Belli~\cite{hoefler}, we report the 95\% confidence interval of the median, computed from
+the order statistics of the samples so that it assumes no distribution, and choose the number of samples from the
+width of that interval. Our rule has two stages. Every point first gets 10 samples. From these, decided once so
+that no point is favoured by stopping when it happens to look good, each point gets as many more as it needs for
+its interval to be within $\pm5\%$ of the median, up to 30 in total. All points with the same graph and $p$ get
+the same number of samples,
 so that the comparisons at the same $p$ stay paired. 328 of the 348 points met $\pm5\%$; the other 20 are marked as
 unstable in the data. We report the median and its interval. The data files also give the mean, which is what a
 full t-SNE pays, since it repeats the gradient about 1000 times in one process. A run with one thread that started
@@ -72,6 +79,9 @@ more than 16 threads. Everything was measured in one session of 4 hours, includi
 million nodes that test robustness (Section~\ref{sec:results}).
 
 \section{Approach}\label{sec:approach}
+We follow the method and the parameters of the assignment~\cite{assign} ($u=10$, $\theta=0.5$, the cell criterion
+with the diagonal of the cell), which builds on van der Maaten~\cite{vdm} and on Barnes and Hut~\cite{barneshut}.
+
 \head{Graph and $P$:} We keep $W$ in compressed sparse row (CSR) format with 32-bit indices. For each row $i$,
 $\beta_i$ is found by bisection: it starts from $\beta=1$, doubles until the target entropy is bracketed, and
 stops after at most 100 steps. The entropy needs only two sums of exponentials over the row, so each step of the
@@ -90,7 +100,7 @@ to $10^6$ nodes: on average it is within 3\% of the better of the two methods.
 in order and the $y_j$ are gathered from memory. The code of one row is a \g{static inline} function; when it was a
 function in another file, the call per row cost 6--18\%.
 
-\head{Quadtree:} The tree is adaptive~\cite{vdm}, with at most $m=16$ points per leaf and a depth of at most
+\head{Quadtree:} The tree is adaptive, one of the two choices of the assignment, with at most $m=16$ points per leaf and a depth of at most
 $D=16$. The depth limit is needed because 61\% of the points of \g{coPapersDBLP} are in groups of identical
 points, which no split can separate. Each point gets a 32-bit Morton key inside the bounding square, and a radix
 sort orders the points by key. The points of every cell then form a contiguous range, and the children of a cell
@@ -101,7 +111,7 @@ capacity of 32 is as fast as 16, and 64 is slower. A fixed grid is as fast as th
 graphs, but the adaptive tree is 2--4.8$\times$ faster on a crowded blob of points, so we kept it.
 
 \head{Walk:} Each point traverses the tree with an explicit stack, and accepts a cell when the cell's diagonal
-divided by its distance from the point is below $\theta=0.5$~\cite{barneshut}. The points are visited in Morton
+divided by its distance from the point is below $\theta=0.5$. The points are visited in Morton
 order, so consecutive points visit the same cells and find them in cache; this made the walk 1.7--2.2$\times$
 faster, and storing the cells as quads with AVX2 made it 1.8--2.2$\times$ faster. On average a point interacts
 with 460, 583 and 591 cells or points on \g{k49\_norm\_10NN}, \g{com-Amazon} and \g{coPapersDBLP}. $Z$ is summed
@@ -336,14 +346,17 @@ code, the raw timings (\g{results/timings/*\_2026-11-28ci*}), the outputs, and t
 figure; \g{scripts/final\_runs.sh} reruns all of them.
 
 {\footnotesize
-\begin{thebibliography}{4}
+\begin{thebibliography}{5}
 \setlength{\itemsep}{0pt}
+\bibitem{hoefler} T.~Hoefler and R.~Belli. Scientific benchmarking of parallel computing systems: twelve ways to
+tell the masses when reporting performance results. \href{https://doi.org/10.1145/2807591.2807644}{\emph{SC '15}}, 2015.
+\bibitem{assign} PDS 2026, Homework 1: Seeing a graph: t-SNE with Barnes--Hut. Course assignment, Aristotle
+University of Thessaloniki, 2026. \url{https://github.com/AUTh-CSAL/graph-t-sne} (\g{ASSIGNMENT.md} in our
+repository).
 \bibitem{vdm} L.~van der Maaten. Accelerating t-SNE using tree-based algorithms.
 \href{https://jmlr.org/papers/v15/vandermaaten14a.html}{\emph{JMLR} 15:3221--3245}, 2014.
 \bibitem{barneshut} J.~Barnes and P.~Hut. A hierarchical $O(N\log N)$ force-calculation algorithm.
 \href{https://doi.org/10.1038/324446a0}{\emph{Nature} 324:446--449}, 1986.
-\bibitem{hoefler} T.~Hoefler and R.~Belli. Scientific benchmarking of parallel computing systems: twelve ways to
-tell the masses when reporting performance results. \href{https://doi.org/10.1145/2807591.2807644}{\emph{SC '15}}, 2015.
 \bibitem{beamer} S.~Beamer, K.~Asanovi\'c and D.~Patterson. Reducing PageRank communication via propagation
 blocking. \href{https://doi.org/10.1109/IPDPS.2017.112}{\emph{IPDPS 2017}}, pages 820--831.
 \end{thebibliography}}
