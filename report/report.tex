@@ -19,6 +19,11 @@
 \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
 \setlength{\floatsep}{6pt plus 2pt minus 2pt}
 \setlength{\intextsep}{6pt plus 2pt minus 2pt}
+% Το Fig. 1 (τρεις σειρές σχημάτων) πιάνει ~80% της σελίδας· με τα προεπιλεγμένα όρια (70%) το LaTeX το έσπρωχνε
+% στο τέλος του κειμένου.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
 \usepackage{enumitem}
 \setlist{nosep,leftmargin=1.2em}
 \setlength{\parskip}{2pt}
@@ -221,13 +226,15 @@ vectorizes a loop differently in OpenCilk), and within $2\cdot10^{-15}$ between 
 $4.3\cdot10^{-14}$, because the threads add their partial sums \T{fp-order}{in a different order}~\E{6}.
 
 \section{Results}\label{sec:results}
-\begin{figure}[t]
+\begin{figure}[tp]
 \centering
 \includegraphics[width=\textwidth]{../figures/total.pdf}\\[2pt]
+\includegraphics[width=\textwidth]{../figures/speedup_nolegend.pdf}\\[2pt]
 \includegraphics[width=\textwidth]{../figures/phases_pthreads.pdf}
-\caption{Top: total time against the number of threads $p$ (log scales). The vertical bars are the 95\% confidence
-intervals of the medians; solid lines are the base mode, dashed lines the optimized mode. Bottom: time of each
-phase, Pthreads, base mode. OpenMP and OpenCilk give the same per-phase picture (\g{figures/} in the repository)~\E{3}.}
+\caption{Top: total time against the number of threads $p$ (log scales). Middle: speedup over the sequential gcc
+version (linear scales; dotted line: speedup $=p$). In both, solid lines are the base mode and dashed lines the
+optimized mode (fusion; in OpenCilk and Pthreads also overlap), and the vertical bars are the 95\% confidence
+intervals of the medians. Bottom: time of each phase, Pthreads, base mode. OpenMP and OpenCilk give the same per-phase picture (\g{figures/} in the repository)~\E{3}.}
 \label{fig:times}
 \end{figure}
 

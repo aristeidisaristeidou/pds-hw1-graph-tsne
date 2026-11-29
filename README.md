@@ -72,7 +72,7 @@ report.
 | `results/outputs/` | The saved $\beta$, $F^{\mathrm{attr}}$, $F^{\mathrm{rep}}$, $Z$ of the sequential version for the three graphs (`seq/`), and the agreement table of all versions (`agreement_2026-11-28ci.txt`). |
 | `results/profile/` | Per-thread profiles of the Pthreads version (`make pthreads_prof`). |
 | `results/embedding/` | The final $Y$ of the optional picture, for each graph. |
-| `figures/` | The figures of the report (`total.pdf`, `phases_*.pdf`, `crossover.pdf`, …), also in Greek (`*_el.pdf`), and the t-SNE pictures (`embedding_*.png`). |
+| `figures/` | The figures of the report (`total.pdf`, `speedup_nolegend.pdf`, `phases_*.pdf`, `crossover.pdf`, …; `speedup.pdf` is the same speedup with its own legend), also in Greek (`*_el.pdf`), and the t-SNE pictures (`embedding_*.png`). |
 | `prototypes/` | Throwaway programs that measured alternatives before a choice, with their printed results (`*.txt`, `*.csv`); copied from outside the repository (one small fix, noted there). Their own `README.md` says what each measured and against which commit it was built. |
 | `report/` | The report (`report.tex`, `report.pdf`), and `numbers_inventory.md`, a check of every number of the report against its data file (in Greek). |
 | `slides/` | The presentation. |

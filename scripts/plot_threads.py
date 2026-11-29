@@ -11,16 +11,21 @@
                    του 95% διαστήματος του διαμέσου, όταν η σύνοψη το έχει)· συνεχής γραμμή ο
                    βασικός τρόπος (φάση μετά φάση), διακεκομμένη ο βελτιστοποιημένος (-fuse, και
                    στα Pthreads -overlap)· τα σειριακά ως οριζόντιες γκρι γραμμές.
-  speedup.pdf      speedup κάθε έκδοσης ως προς το σειριακό του ίδιου compiler και του ίδιου τρόπου
-                   (OpenMP, Pthreads / seq gcc· Cilk / seq clang), ίδιες γραμμές.
+  speedup.pdf      speedup κάθε έκδοσης ως προς το σειριακό gcc (ίδια βάση για όλες, όπως ο Table 2 του
+                   report), σε γραμμικούς άξονες, ώστε να φαίνονται οι διαφορές στα 8-16 threads (σε
+                   λογαριθμικό άξονα χρόνου μια διαφορά 10% πιάνει ~3% του ύψους· σχόλιο του χρήστη, 29/11)·
+                   ίδιες γραμμές, μπάρες, και η γραμμή speedup = p.
+  speedup_nolegend.pdf  το ίδιο χωρίς υπόμνημα: στο report μπαίνει κάτω από το total.pdf, με τα ίδια χρώματα
+                   και είδη γραμμών, άρα ένα υπόμνημα αρκεί.
   phases_<έκδ>.pdf οι φάσεις ως προς p, μόνο βασικός τρόπος (οι χρόνοι ανά φάση της εκφώνησης).
   *_synth.pdf      τα ίδια για τα δύο συνθετικά γραφήματα (p = 1, 4, 8, 15, 16).
 Ένα πάνελ ανά γράφημα. Οι κάθετες γκρι γραμμές: 8 φυσικοί πυρήνες, 16 λογικοί (SMT).
 
 Χρώματα: οι τρεις πρώτες θέσεις της προεπιλεγμένης κατηγορικής παλέτας του dataviz skill
-(μπλε, πορτοκαλί, aqua: ελεγμένες για όλα τα ζεύγη, και για αχρωματοψίες). Το πορτοκαλί και το
-aqua έχουν χαμηλή αντίθεση στο λευκό, γι' αυτό κάθε γραμμή έχει και ετικέτα στο τέλος της, και τα
-νούμερα υπάρχουν σε πίνακα (η σύνοψη). Το χρώμα ακολουθεί την έκδοση σε όλα τα γραφήματα."""
+(μπλε, πορτοκαλί, aqua: ελεγμένες για όλα τα ζεύγη, και για αχρωματοψίες). Το χρώμα ακολουθεί την
+έκδοση σε όλα τα γραφήματα. Ετικέτες στο τέλος των γραμμών ΔΕΝ μπαίνουν (απόφαση του χρήστη, 29/11:
+έτρωγαν πλάτος από τα πάνελ)· το υπόμνημα είναι σε δύο σειρές: τα εργαλεία, και τι σημαίνει κάθε είδος
+γραμμής. Τα νούμερα υπάρχουν σε πίνακα (η σύνοψη, και ο Table 2 του report)."""
 import csv
 import os
 import sys
@@ -34,16 +39,16 @@ from matplotlib.lines import Line2D  # noqa: E402
 
 LANG = os.environ.get("PLOT_LANG", "en")
 T = {
-    "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup",
-           "base": "phase by phase", "opt": "optimized (-fuse; OpenCilk, Pthreads also -overlap)",
-           "seq_gcc": "seq (gcc)", "seq_clang": "seq (clang)", "ideal": "linear (= p)",
+    "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup over sequential gcc",
+           "base": "base (phase by phase)", "opt": "optimized",
+           "seq_gcc": "sequential gcc", "seq_clang": "sequential clang", "ideal": "speedup = p",
            "phases": "time per phase (ms), phase by phase",
            "beta": "P: β, p(j|i)", "sym": "P: symmetrize", "attr": "attraction",
            "build": "tree: build", "centers": "tree: centers", "walk": "tree: walk",
            "cores": "8 cores", "lcpu": "16 logical"},
-    "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup",
-           "base": "φάση μετά φάση", "opt": "βελτιστοποιημένος (-fuse· OpenCilk, Pthreads και -overlap)",
-           "seq_gcc": "σειριακό (gcc)", "seq_clang": "σειριακό (clang)", "ideal": "γραμμικό (= p)",
+    "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup ως προς το σειριακό gcc",
+           "base": "βασικός (φάση μετά φάση)", "opt": "βελτιστοποιημένος",
+           "seq_gcc": "σειριακό gcc", "seq_clang": "σειριακό clang", "ideal": "speedup = p",
            "phases": "χρόνος ανά φάση (ms), φάση μετά φάση",
            "beta": "P: β, p(j|i)", "sym": "P: συμμετρικοποίηση", "attr": "έλξη",
            "build": "δέντρο: κατασκευή", "centers": "δέντρο: κέντρα", "walk": "δέντρο: walk",
@@ -93,26 +98,6 @@ def p_axis(ax, ps):
     ax.set_xlabel(T["p"])
 
 
-def end_labels(ax, ends, log):
-    """Ετικέτες στο τέλος των γραμμών (x, y, κείμενο), σπρωγμένες κάθετα ώστε να μην πέφτουν η μία
-    πάνω στην άλλη: απόσταση τουλάχιστον 7% του ύψους του άξονα (σε λογαριθμικό άξονα, στον λογάριθμο)."""
-    import math
-    lo, hi = ax.get_ylim()
-    f = (lambda v: math.log10(v)) if log else (lambda v: v)
-    g = (lambda v: 10 ** v) if log else (lambda v: v)
-    gap = 0.07 * (f(hi) - f(lo))
-    ends = sorted(ends, key=lambda e: e[1])
-    pos = []
-    for x, y, text in ends:
-        v = f(y)
-        if pos and v < pos[-1] + gap:
-            v = pos[-1] + gap
-        pos.append(v)
-    for (x, y, text), v in zip(ends, pos):
-        ax.annotate(text, (x, y), xytext=(x * 1.12, g(v)), textcoords="data", va="center",
-                    fontsize=7.5, color="#333333", annotation_clip=False)
-
-
 def log_ticks(ax):
     """Αριθμοί στον λογαριθμικό άξονα στα 1-2-5 (όχι μόνο στις δυνάμεις του 10)."""
     from matplotlib.ticker import FuncFormatter, LogLocator
@@ -121,11 +106,30 @@ def log_ticks(ax):
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
 
 
-def fig_lines(S, graphs, what, outfile):
-    fig, axes = plt.subplots(1, len(graphs), figsize=(PANEL_W * len(graphs), PANEL_H), squeeze=False)
+def linear_p_axis(ax, ps):
+    """Γραμμικός άξονας των threads (για το speedup): η περιοχή 8-16, όπου διαφέρουν οι εκδόσεις, πιάνει
+    περίπου το μισό πλάτος· στα 1-4 όλες είναι πάνω στη γραμμή speedup = p, άρα δεν χάνεται κάτι."""
+    top = max(ps)
+    ax.set_xticks([t for t in [1, 4, 8, 12, 16, 24, 32] if t <= top])
+    ax.set_xlim(0, top + 1)
+    for x in (8, 16):
+        if x <= top:
+            ax.axvline(x, color=GRID, lw=0.8, zorder=0)
+    ax.grid(axis="y", color=GRID, lw=0.5, zorder=0)
+    ax.set_xlabel(T["p"])
+
+
+def fig_lines(S, graphs, what, outfile, legend=True):
+    """what = "total": χρόνος, λογαριθμικοί άξονες· "speedup": seq gcc / χρόνος, γραμμικοί άξονες."""
+    import numpy as np
+    # Χωρίς υπόμνημα το σχήμα παίρνει μόνο το ύψος που έχουν τα πάνελ όταν υπάρχει υπόμνημα (84%): ίδια
+    # πάνελ με το total.pdf, και ο χώρος του υπομνήματος κερδίζεται στη σελίδα.
+    h = PANEL_H if legend else 0.84 * PANEL_H
+    fig, axes = plt.subplots(1, len(graphs), figsize=(PANEL_W * len(graphs), h), squeeze=False)
     for ax, g in zip(axes[0], graphs):
         allp = set()
-        ends = []
+        seq = S[(g, "seq", "base")][1]["total"]
+        val = (lambda t: t) if what == "total" else (lambda t: seq / t)
         for v in ["openmp", "cilk", "pthreads"]:
             for mode, ls in [("base", "-"), ("opt", "--")]:
                 d = S.get((g, v, mode))
@@ -133,15 +137,15 @@ def fig_lines(S, graphs, what, outfile):
                     continue
                 ps = sorted(d)
                 allp |= set(ps)
-                ys = [d[p][what] for p in ps]
-                ax.plot(ps, ys, ls, color=COLOR[v], lw=1.4 if mode == "base" else 1.2,
-                        marker="o" if mode == "base" else None, ms=2.5, zorder=3)
-                if what == "total" and "ci_lo" in d[ps[0]]:
-                    # το 95% διάστημα του διαμέσου (scripts/ci.py), λεπτή κάθετη μπάρα σε κάθε p
-                    ax.vlines(ps, [d[p]["ci_lo"] for p in ps], [d[p]["ci_hi"] for p in ps],
+                ax.plot(ps, [val(d[p]["total"]) for p in ps], ls, color=COLOR[v],
+                        lw=1.4 if mode == "base" else 1.2, marker="o" if mode == "base" else None, ms=2.5,
+                        zorder=3)
+                if "ci_lo" in d[ps[0]]:
+                    # το 95% διάστημα του διαμέσου (scripts/ci.py), λεπτή κάθετη μπάρα σε κάθε p· στο speedup
+                    # αντιστρέφεται (ο μικρότερος χρόνος δίνει το μεγαλύτερο speedup)
+                    ax.vlines(ps, [val(d[p]["ci_lo"]) for p in ps], [val(d[p]["ci_hi"]) for p in ps],
                               color=COLOR[v], lw=0.8, alpha=0.7, zorder=2)
-                if mode == "base":
-                    ends.append((ps[-1], ys[-1], NAME[v]))
+        ps = sorted(allp)
         if what == "total":
             for sv, ls in [("seq", "-"), ("seq_clang", ":")]:
                 d = S.get((g, sv, "base"))
@@ -149,27 +153,33 @@ def fig_lines(S, graphs, what, outfile):
                     ax.axhline(d[1]["total"], color=GRAY, lw=0.9, ls=ls, zorder=2)
             ax.set_yscale("log")
             log_ticks(ax)
+            p_axis(ax, ps)
             ax.set_ylabel(T["total"] if ax is axes[0][0] else "")
         else:
-            ps = sorted(allp)
-            top = 1.25 * max(S[(g, v, m)][p]["speedup"] for v in COLOR for m in ("base", "opt")
+            x = np.linspace(1, min(16, max(ps)), 50)
+            ax.plot(x, x, color=GRAY, lw=0.8, ls=":", zorder=1)          # speedup = p
+            top = 1.15 * max(seq / S[(g, v, m)][p]["total"] for v in COLOR for m in ("base", "opt")
                              if (g, v, m) in S for p in S[(g, v, m)])
-            ax.plot(ps, ps, color=GRAY, lw=0.8, ls=":", zorder=1)       # γραμμικό: speedup = p
-            ax.set_ylabel(T["speedup"] if ax is axes[0][0] else "")
             ax.set_ylim(0, top)
-        p_axis(ax, sorted(allp))
+            linear_p_axis(ax, ps)
+            ax.set_ylabel(T["speedup"] if ax is axes[0][0] else "")
         ax.set_title(g, pad=4)
-        end_labels(ax, ends, what == "total")
-    handles = [Line2D([], [], color=COLOR[v], lw=1.4, label=NAME[v]) for v in COLOR]
-    handles += [Line2D([], [], color="#333333", lw=1.2, ls="-", label=T["base"]),
-                Line2D([], [], color="#333333", lw=1.2, ls="--", label=T["opt"])]
-    if what == "total":
-        handles += [Line2D([], [], color=GRAY, lw=0.9, ls="-", label=T["seq_gcc"]),
-                    Line2D([], [], color=GRAY, lw=0.9, ls=":", label=T["seq_clang"])]
+    if legend:
+        h1 = [Line2D([], [], color=COLOR[v], lw=1.4, label=NAME[v]) for v in COLOR]
+        h2 = [Line2D([], [], color="#777777", lw=1.4, ls="-", marker="o", ms=2.5, label=T["base"]),
+              Line2D([], [], color="#777777", lw=1.2, ls="--", label=T["opt"])]
+        if what == "total":
+            h2 += [Line2D([], [], color=GRAY, lw=0.9, ls="-", label=T["seq_gcc"]),
+                   Line2D([], [], color=GRAY, lw=0.9, ls=":", label=T["seq_clang"])]
+        else:
+            h2 += [Line2D([], [], color=GRAY, lw=0.8, ls=":", label=T["ideal"])]
+        fig.tight_layout(rect=(0, 0, 1, 0.84))
+        fig.legend(handles=h1, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.0),
+                   columnspacing=1.5)
+        fig.legend(handles=h2, loc="upper center", ncol=len(h2), frameon=False, bbox_to_anchor=(0.5, 0.935),
+                   columnspacing=1.5)
     else:
-        handles += [Line2D([], [], color=GRAY, lw=0.8, ls=":", label=T["ideal"])]
-    fig.tight_layout(rect=(0, 0, 1, 0.86))
-    fig.legend(handles=handles, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 1.0))
+        fig.tight_layout()
     fig.savefig(outfile, bbox_inches="tight")
     plt.close(fig)
 
@@ -208,6 +218,7 @@ def main():
             continue
         fig_lines(S, graphs, "total", f"{out}/total{tag}{suffix}.pdf")
         fig_lines(S, graphs, "speedup", f"{out}/speedup{tag}{suffix}.pdf")
+        fig_lines(S, graphs, "speedup", f"{out}/speedup_nolegend{tag}{suffix}.pdf", legend=False)
         for v in ["openmp", "cilk", "pthreads"]:
             fig_phases(S, graphs, v, f"{out}/phases_{v}{tag}{suffix}.pdf")
     print(f"wrote figures in {out}/")
