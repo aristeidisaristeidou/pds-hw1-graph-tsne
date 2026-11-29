@@ -3,6 +3,13 @@
 **Aristeidis Aristeidou** — PDS 2026 (AUTh), Homework 1. The assignment is in [ASSIGNMENT.md](ASSIGNMENT.md);
 the report is [report/report.pdf](report/report.pdf).
 
+In the report, every measured number carries a tag such as [E3], and the techniques are written in blue. Both are
+web links to this repository on GitHub: [E3] opens the entry E3 of [EXPERIMENTS.md](EXPERIMENTS.md) (the
+baseline, data and script behind the number), and a blue term opens its explanation in
+[TECHNIQUES.md](TECHNIQUES.md). They open the online files, so they need an internet connection, also when the
+PDF is opened from a local copy of the repository. Offline, look up the same entry in the local files: [E3] is
+the section "E3" of `EXPERIMENTS.md`.
+
 The program computes one gradient of t-SNE, $4(F^{\mathrm{attr}} - F^{\mathrm{rep}})$, for a large sparse
 graph, at a given state $Y_0$. In four phases:
 
