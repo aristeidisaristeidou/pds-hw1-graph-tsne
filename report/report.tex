@@ -1,8 +1,10 @@
 % report.tex -- PDS 2026, Homework 1: one t-SNE gradient with Barnes--Hut, in four versions.
 % Build: cd report && latexmk -pdf report.tex   (figures from ../figures, made by scripts/final_runs.sh)
 % Draft 2 (29/11): flowing prose instead of compressed phrases, \cite/\ref links, figures at their final size.
-\documentclass[10pt,a4paper]{article}
-\usepackage[a4paper,margin=1.7cm,top=1.5cm,bottom=1.6cm]{geometry}
+\documentclass[9pt,a4paper]{extarticle}
+% 9pt (extsizes) και margins 1,3 cm: το χώρεμα στις 4 σελίδες (απόφαση του χρήστη, 29/11). Τα σχήματα
+% φτιάχνονται στο πλάτος αυτού του κειμένου (184 mm), άρα μπαίνουν χωρίς μεγέθυνση.
+\usepackage[a4paper,margin=1.3cm,top=1.2cm,bottom=1.3cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
@@ -339,6 +341,7 @@ and overlap gain little, and the optimized mode is at most 7\% faster than the b
 % Το σχήμα 2 στο μισό πλάτος, και δίπλα του ο πίνακας της πρόβλεψης (ανεστραμμένος: μία γραμμή ανά φάση).
 \begin{figure}[t]
 \begin{minipage}[t]{0.49\textwidth}\centering
+\vspace{0pt}% με \vspace{0pt} στην αρχή και των δύο minipage, οι κορυφές τους στοιχίζονται, όποιο κι αν είναι το ύψος
 \includegraphics[width=\textwidth]{../figures/crossover.pdf}
 \caption{Time of the exact $O(n^2)$ sum divided by the time of Barnes--Hut (tree build, centers and walk), for the
 first $n$ points of \g{k49\_norm\_10NN}; below 1 the exact sum is faster. The orange band marks where the curves cross 1,
@@ -346,7 +349,7 @@ $n$ = 1,418--1,793. Solid lines: 1 thread; dashed: 15 threads~\E{5}.}
 \label{fig:crossover}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.47\textwidth}\centering\small
-\vspace{-158pt}% ευθυγράμμιση της κορυφής του πίνακα με την κορυφή του σχήματος
+\vspace{0pt}
 \begin{tabular}{lrr}
 \toprule
 ms & predicted & measured\\

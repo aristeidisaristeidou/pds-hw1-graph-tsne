@@ -43,19 +43,19 @@ from matplotlib.lines import Line2D  # noqa: E402
 
 LANG = os.environ.get("PLOT_LANG", "en")
 T = {
-    "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup over sequential gcc",
+    "en": {"p": "threads p", "total": "total time (ms)", "speedup": "speedup vs seq gcc",
            "base": "base (phase by phase)", "opt": "optimized",
            "seq_gcc": "sequential gcc", "seq_clang": "sequential clang", "ideal": "ideal speedup (= p)",
            "ideal_short": "ideal",
-           "phases": "time per phase (ms), phase by phase",
+           "phases": "time per phase (ms)",
            "beta": "P: β, p(j|i)", "sym": "P: symmetrize", "attr": "attraction",
            "build": "tree: build", "centers": "tree: centers", "walk": "tree: walk",
            "cores": "8 cores", "lcpu": "16 logical"},
-    "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup ως προς seq gcc",
+    "el": {"p": "threads p", "total": "συνολικός χρόνος (ms)", "speedup": "speedup (seq gcc)",
            "base": "βασικός (φάση μετά φάση)", "opt": "βελτιστοποιημένος",
            "seq_gcc": "σειριακό gcc", "seq_clang": "σειριακό clang", "ideal": "ιδανικό speedup (= p)",
            "ideal_short": "ιδανικό",
-           "phases": "χρόνος ανά φάση (ms), φάση μετά φάση",
+           "phases": "χρόνος ανά φάση (ms)",
            "beta": "P: β, p(j|i)", "sym": "P: συμμετρικοποίηση", "attr": "έλξη",
            "build": "δέντρο: κατασκευή", "centers": "δέντρο: κέντρα", "walk": "δέντρο: walk",
            "cores": "8 πυρήνες", "lcpu": "16 λογικοί"},
@@ -71,10 +71,12 @@ PCOLOR = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
 REAL = ["k49_norm_10NN", "com-Amazon", "coPapersDBLP"]
 SYNTH = ["synth1M_w", "synth1M_u"]
 
-# Μέγεθος: κάθε πάνελ PANEL_W x PANEL_H ίντσες· τρία πάνελ = 6,9 ίντσες, όσο το πλάτος του κειμένου στο
-# report (A4, margins 1,7 cm). Τα γραφήματα φτιάχνονται στο τελικό τους μέγεθος και μπαίνουν χωρίς
-# σμίκρυνση, ώστε τα γράμματα να μένουν 8-9pt (29/11: πριν, 2,3 x 2,3 και σμίκρυνση στο 86%, ~7pt).
-PANEL_W, PANEL_H = 2.3, 2.6
+# Μέγεθος: κάθε πάνελ PANEL_W x PANEL_H ίντσες· τρία πάνελ βγάζουν σχήμα όσο το πλάτος του κειμένου στο
+# report (A4, margins 1,3 cm: 184 mm). Τα γραφήματα φτιάχνονται στο τελικό τους μέγεθος και μπαίνουν χωρίς
+# σμίκρυνση, ώστε τα γράμματα να μένουν 8-9pt, όσο και το κείμενο (9pt). Ιστορικό: 29/11, 2,3 x 2,3 και
+# σμίκρυνση στο 86% (~7pt) -> 2,3 x 2,6 (margins 1,7 cm, 10pt) -> 2,44 x 2,15 (χώρεμα στις 4 σελίδες:
+# ίδιο πλάτος με το κείμενο, πιο χαμηλά πάνελ, απόφαση του χρήστη).
+PANEL_W, PANEL_H = 2.44, 2.15
 plt.rcParams.update({
     "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9, "legend.fontsize": 8,
     "xtick.labelsize": 8, "ytick.labelsize": 8, "axes.edgecolor": "#999999",
