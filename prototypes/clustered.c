@@ -1,4 +1,4 @@
-/* clustered.c -- prototype, NOT part of the repository. Built against d69240b.
+/* clustered.c -- prototype, NOT part of the repository. Built against ac447fb.
  * How the two trees of the repository (sequential) behave when part of the
  * points is crowded into a small blob (not exact duplicates): the points of a
  * graph, with a fraction f of them moved into a Gaussian blob of width sigma.

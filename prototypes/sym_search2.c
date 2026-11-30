@@ -1,10 +1,10 @@
-/* sym_search2.c -- prototype, NOT part of the repository. Built against 4a01095.
+/* sym_search2.c -- prototype, NOT part of the repository. Built against 2811f52.
  * How to find p_{i|j} (the entry (j,i)) when symmetrizing P in parallel:
  *   A  binary search in row j, for every entry            (the repository: "search")
  *   B  branchless binary search (conditional moves)
  *   C  SIMD count: narrow to <= 32 indices, then count those < i, 8 at a time (AVX2)
  *   D  C, each pair once (the longer row searches in the shorter one, writes both)
- *   E  cursors as in the repository 4a01095 (block limits recomputed for every row)
+ *   E  cursors as in the repository 2811f52 (block limits recomputed for every row)
  *   F  cursors, block limits computed once, set-up by one pass over every row
  *   G  F with the set-up done by binary search when the row is long (> 4p)
  *   H  G with compact cursors: only the non-uniform rows have one (slot[j])

@@ -1,4 +1,4 @@
-/* p_phase.c -- prototype, NOT part of the repository. Built against bcdee0f.
+/* p_phase.c -- prototype, NOT part of the repository. Built against 5ce67ef.
  * Phase 1 (P from W): (a) how many entropy evaluations the bisection needs per
  * row; (b) whether uniform rows should skip writing cond (p_{j|i} = 1/d_i is
  * known from unif[i]): saves a write and a read of nnz doubles.

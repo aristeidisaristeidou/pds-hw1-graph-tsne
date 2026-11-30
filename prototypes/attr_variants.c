@@ -1,4 +1,4 @@
-/* attr_variants.c -- prototype, NOT part of the repository. Built against 5b39d53.
+/* attr_variants.c -- prototype, NOT part of the repository. Built against 0caa9af.
  * Phase 2 (attraction), sequential, caches flushed before each run:
  *   A  the repository: one pass per row, F_i = sum_j a_ij (y_i - y_j), (x,y) pairs
  *   B  two arrays x[], y[] instead of pairs

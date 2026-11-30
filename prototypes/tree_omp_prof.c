@@ -1,4 +1,4 @@
-/* tree_omp_prof.c -- πρωτότυπο, ΟΧΙ μέρος του repository. Πάνω στο 08448c6.
+/* tree_omp_prof.c -- πρωτότυπο, ΟΧΙ μέρος του repository. Πάνω στο 3cd9210.
  * Γιατί η κατασκευή του adaptive δέντρου στο OpenMP γίνεται πιο αργή στα 16 threads;
  * Αντίγραφο του src/openmp/tree_adaptive.c με χρονόμετρα ανά κομμάτι και τρεις αλλαγές:
  *   dyn   : βρόχοι των επιπέδων και των κέντρων με schedule(dynamic, 16) αντί για static

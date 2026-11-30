@@ -1,4 +1,4 @@
-Pthreads -fuse -overlap: old (beta inside branch A, commit 080bae0) vs new (beta first, with all threads)
+Pthreads -fuse -overlap: old (beta inside branch A, commit 400b30a) vs new (beta first, with all threads)
 vs -fuse; total ms, median of 4 rounds; ratio to -fuse (+/- beyond noise); new vs old: rounds new faster
 phases (medians): beta | sym || R = build + walk
 synth1M_w     p2  fuse  1413.56 | old  1525.44 1.08- | new  1289.41 0.91+ | new<old 4/4

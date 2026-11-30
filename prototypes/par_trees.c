@@ -1,4 +1,4 @@
-/* par_trees.c -- prototype, NOT part of the repository. Built against bf2a99f.
+/* par_trees.c -- prototype, NOT part of the repository. Built against 5b26876.
  *
  * Parallel (OpenMP) build + centers for both trees, against the sequential
  * ones of the repository, at 1..16 threads; and the parallel walk, so that

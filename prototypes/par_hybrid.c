@@ -1,4 +1,4 @@
-/* par_hybrid.c -- prototype, NOT part of the repository. Built against 16b5ba1.
+/* par_hybrid.c -- prototype, NOT part of the repository. Built against 1d20b1e.
  *
  * A hybrid quadtree, in parallel (OpenMP): a dense grid for the top L0 levels,
  * built at once, and adaptive refinement below it, only for the cells of

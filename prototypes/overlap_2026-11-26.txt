@@ -1,5 +1,5 @@
 Overlap of the two independent branches (A = beta + symmetrize + attraction, R = tree build +
-centers + walk). 2026-11-26, performance mode, built against d473bbe (code = c40078c).
+centers + walk). 2026-11-26, performance mode, built against 1f0b908 (code = bdac041).
 Programs: overlap.c (overlap_omp, overlap_cilk), overlap_interference.sh, count_threads.c.
 Medians, ms.
 

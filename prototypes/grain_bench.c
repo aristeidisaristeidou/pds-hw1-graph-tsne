@@ -1,4 +1,4 @@
-/* grain_bench.c -- πρωτότυπο, ΟΧΙ μέρος του repository. Πάνω στο working tree του 041b7fe
+/* grain_bench.c -- πρωτότυπο, ΟΧΙ μέρος του repository. Πάνω στο working tree του 3dcd790
  * (με το TSNE_GRAIN=rule). Τρέχει τις ΙΔΙΕΣ συναρτήσεις του repo (src/openmp ή src/cilk)
  * σε πραγματικό ή συνθετικό γράφημα, και συγκρίνει τιμές του TSNE_GRAIN, εναλλάξ σε γύρους.
  *   ./grain_bench_omp  data/<graph> | -s rand|local <n> <βαθμός>   (OMP_NUM_THREADS)

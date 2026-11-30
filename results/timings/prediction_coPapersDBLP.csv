@@ -1,5 +1,5 @@
-# coPapersDBLP: prediction (written in NOTES.md, commit 4f3e611) and measurement, sequential, ms.
-# Measurement: ./build/tsne_seq data/coPapersDBLP -tree adaptive -t 9 (and -tree fixed), code of ebacebc,
+# coPapersDBLP: prediction (written in NOTES.md, commit 8cc95a6) and measurement, sequential, ms.
+# Measurement: ./build/tsne_seq data/coPapersDBLP -tree adaptive -t 9 (and -tree fixed), code of 99ca7a8,
 # 2026-11-20, on AC power, medians and minima over 9 whole runs after a warm-up.
 phase,predicted_user,predicted_claude,adaptive_median,adaptive_min,fixed_median,fixed_min
 P_beta_cond,31,31,16.419,16.091,16.846,14.920

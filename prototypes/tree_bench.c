@@ -1,4 +1,4 @@
-/* tree_bench.c -- πρωτότυπο, ΟΧΙ μέρος του repository. Πάνω στο e7f379f.
+/* tree_bench.c -- πρωτότυπο, ΟΧΙ μέρος του repository. Πάνω στο 30f2a91.
  * Η κατασκευή + κέντρα του adaptive δέντρου της έκδοσης με την οποία χτίζεται (εδώ:
  * src/cilk/tree_adaptive.c), για διάφορα TSNE_BLOCKS (μπλοκ του radix sort = TSNE_BLOCKS x
  * workers), εναλλάξ σε γύρους. Τα σημεία: το Y0 ενός γραφήματος, ή n συνθετικά (25 ομάδες).

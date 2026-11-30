@@ -329,8 +329,8 @@ if want("E13"):
               f"ταχύτερος κατά >= 9.5%: {sum(1 for q in res if q[0] <= -0.095)}")
 
 if want("E14"):
-    head("E14", "μοίρασμα του walk στο OpenMP, coPapersDBLP (omp_split_4a01095_coPapersDBLP.csv, κώδικας της 24/11)")
-    for r in rows(T + "omp_split_4a01095_coPapersDBLP.csv"):
+    head("E14", "μοίρασμα του walk στο OpenMP, coPapersDBLP (omp_split_2811f52_coPapersDBLP.csv, κώδικας της 24/11)")
+    for r in rows(T + "omp_split_2811f52_coPapersDBLP.csv"):
         if r["p"] in ("8", "16"):
             print(f"  p={r['p']:2s} {r['split']:12s} walk {x(r, 'walk_ms'):6.1f} ms")
 

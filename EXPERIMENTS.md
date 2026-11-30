@@ -12,7 +12,7 @@ Conventions:
   entry E3 that no other script prints (it only reads files; no new timing).
 - **Recorded at the time** means that the raw output was not saved to a file: the numbers were written into
   `NOTES.md` or `CLAUDE.md` on that day, and the commit is given so that the record can be read in the git
-  history (e.g. `git show 93542cb:CLAUDE.md`). They were not measured again (a decision of the author on
+  history (e.g. `git show ada358c:CLAUDE.md`). They were not measured again (a decision of the author on
   2026-11-29).
 - Before 2026-11-26 the Windows power mode was not checked before each measurement, and on 2026-11-25/26 it was
   found on "Balanced". Comparisons made inside one run (alternatives in the same rounds) stay valid; absolute
@@ -175,9 +175,9 @@ Conventions:
 
 - **Question (asked by the assignment):** predict the time of each phase on the largest graph before running it.
 - **How:** the prediction was written in `NOTES.md` ("Προβλέψεις") from the times of the other two graphs and
-  committed (`4f3e611`, 2026-11-20 15:51:36) before `coPapersDBLP` was timed at all; then
-  `./build/tsne_seq data/coPapersDBLP -tree adaptive -t 9` (code of `ebacebc`, on AC power), medians of 9
-  runs after a warm-up, committed at 15:53:43 (`bed880f`).
+  committed (`8cc95a6`, 2026-11-20 15:51:36) before `coPapersDBLP` was timed at all; then
+  `./build/tsne_seq data/coPapersDBLP -tree adaptive -t 9` (code of `99ca7a8`, on AC power), medians of 9
+  runs after a warm-up, committed at 15:53:43 (`b55abcd`).
 - **Result:** Table 3: predicted 691 ms, measured 583 ms (+19%), including 1.7 ms for the final sum. The
   "all weights equal" test reads 239 MB ([E8]) at about 0.5 ns per weight (16.4 ms); the attraction cost
   2.17 ns per nonzero in this measurement (66.1 ms / 30.5 M; with the final code 1.89, [E3]).
@@ -205,7 +205,7 @@ unweighted (`scripts/make_synthetic.py`; not in git).
 ## E9. Interactions per point
 
 - **Question:** how many cells and points does one point of the walk interact with?
-- **How:** `prototypes/walk_stats.c` (built against `4f3e611`), 2026-11-20; it counts, for every point, the
+- **How:** `prototypes/walk_stats.c` (built against `8cc95a6`), 2026-11-20; it counts, for every point, the
   accepted cells and the points summed directly ($\theta$ = 0.5, $m$ = 16), and also gives the median
   $\lvert i-j \rvert$ of [E8].
 - **Result:** on average 460 / 583 / 591 per point on `k49_norm_10NN` / `com-Amazon` / `coPapersDBLP`
@@ -215,13 +215,13 @@ unweighted (`scripts/make_synthetic.py`; not in git).
 <a id="e10"></a>
 ## E10. Trees: Morton order, quads, leaf size, fixed or adaptive
 
-**(a) Morton order of the points in the walk** (2026-11-17, code `93542cb`, sequential, walk checking cells
+**(a) Morton order of the points in the walk** (2026-11-17, code `ada358c`, sequential, walk checking cells
 one by one, before quads):
 - Baseline: the same walk visiting the points in input order, same tree.
 - Result: `k49_norm_10NN` 71 → 41 ms (**1.7×**), `com-Amazon` 1,068 → 470 ms (**2.3×**), with both trees.
-- Recorded at the time: `git show 93542cb:CLAUDE.md`, "Σειρά επίσκεψης των σημείων".
+- Recorded at the time: `git show ada358c:CLAUDE.md`, "Σειρά επίσκεψης των σημείων".
 
-**(b) Quads with AVX2** (2026-11-18, `prototypes/walk_quads.c` built against `93542cb`, OpenMP
+**(b) Quads with AVX2** (2026-11-18, `prototypes/walk_quads.c` built against `ada358c`, OpenMP
 `schedule(dynamic, 256)`, variants alternating):
 - Baseline: the scalar walk that tests the cells one by one, **already in Morton order**, same $m$.
 - Walk, ms (F = fixed, A = adaptive; 1 = cells one by one, 4 = quads; $m$ = 16):
@@ -237,9 +237,9 @@ one by one, before quads):
 
   The adaptive tree gains **1.9–2.0×**, the fixed one 2.0–2.6×. The gains of (a) and (b) multiply: on
   `k49_norm_10NN` the sequential walk went from about 71 to 21 ms.
-- Recorded at the time: `git show 77d55f4:CLAUDE.md`, "Walk με quads + AVX2".
+- Recorded at the time: `git show 35ef97a:CLAUDE.md`, "Walk με quads + AVX2".
 
-**(c) Leaf capacity $m$, and fixed or adaptive** (2026-11-19, `scripts/sweep_trees.sh`, code `bf2a99f`,
+**(c) Leaf capacity $m$, and fixed or adaptive** (2026-11-19, `scripts/sweep_trees.sh`, code `5b26876`,
 sequential, medians of 5 whole runs after a warm-up):
 - Adaptive walk with $m$ = 8 / 16 / 32 / 64: 24.3 / 21.5 / 20.7 / 24.3 ms (`k49_norm_10NN`), 272.2 / 248.8 /
   248.4 / 277.4 ms (`com-Amazon`): 32 as fast as 16, 64 slower.
@@ -254,9 +254,9 @@ sequential, medians of 5 whole runs after a warm-up):
 
 - **Question:** the fixed and adaptive trees tie on the three graphs; what if many points crowd into a small
   region?
-- **How (2026-11-20):** (a) `prototypes/clustered.c` (built against `d69240b`): 10% of the points of
+- **How (2026-11-20):** (a) `prototypes/clustered.c` (built against `ac447fb`): 10% of the points of
   `com-Amazon` moved into a blob 0.1% of the side wide, sequential walk. (b) `prototypes/par_hybrid.c` (built
-  against `16b5ba1`): three slightly shifted copies of the points of `com-Amazon` (10⁶ points), again with 10%
+  against `1d20b1e`): three slightly shifted copies of the points of `com-Amazon` (10⁶ points), again with 10%
   in a blob; whole repulsion (build + centers + walk), the best build of each tree.
 - **Baseline:** the fixed tree.
 - **Result:** (a) walk: fixed 270 → **644 ms** with the blob (one leaf holds 7,616 points), adaptive **290 ms**
@@ -273,7 +273,7 @@ sequential, medians of 5 whole runs after a warm-up):
 ## E12. Rule for the parallel symmetrization
 
 - **Question:** in parallel, when do per-block cursors beat a binary search for $p_{i|j}$?
-- **How:** `prototypes/sym_rule.c` (headers of `da10596`), 2026-11-25 23:54 – 11-26 00:05 (power mode probably
+- **How:** `prototypes/sym_rule.c` (headers of `af03ac2`), 2026-11-25 23:54 – 11-26 00:05 (power mode probably
   "Balanced"; the comparison is paired inside the run); 10 weighted graphs: `k49_norm_10NN`, `com-Amazon` and
   `coPapersDBLP` with random weights, 7 synthetic graphs of 40 k to 10⁶ nodes and degree 16–50;
   $p$ = 1, 2, 4, 6, 8, 12, 16. `prototypes/sym_rule_eval.py` scores selection rules.
@@ -291,7 +291,7 @@ sequential, medians of 5 whole runs after a warm-up):
 
 - **Question:** does "1024 / mean degree rows per chunk, 64 points in the walk, at most $n/8p$" beat a fixed
   chunk?
-- **How:** `prototypes/grain_bench.c` (working tree after `041b7fe`), 2026-11-26, performance mode; the
+- **How:** `prototypes/grain_bench.c` (working tree after `3dcd790`), 2026-11-26, performance mode; the
   repository's OpenMP and OpenCilk row phases and walk; 7 graphs (the three given and 4 synthetic of 10⁶ nodes,
   degree 2–32); $p$ = 8 and 16; `TSNE_GRAIN` = 64 / rule / 16 / 256. Ranges are min–max over the runs.
 - **Baseline:** a fixed chunk of 64.
@@ -305,10 +305,10 @@ sequential, medians of 5 whole runs after a warm-up):
 <a id="e14"></a>
 ## E14. Static or dynamic split
 
-- **How:** `scripts/sweep_omp.sh`, OpenMP, code `4a01095` (2026-11-24, power mode not checked); splits static,
+- **How:** `scripts/sweep_omp.sh`, OpenMP, code `2811f52` (2026-11-24, power mode not checked); splits static,
   dynamic 16 / 64 / 256, guided, equal nonzeros.
 - **Result:** walk of `coPapersDBLP` at 16 threads: static **57.8 ms**, the others **43.3–48.4 ms**.
-- **Data:** `results/timings/omp_split_4a01095_*.csv` (its `cursors` columns are invalid: a bug of that time);
+- **Data:** `results/timings/omp_split_2811f52_*.csv` (its `cursors` columns are invalid: a bug of that time);
   `python3 scripts/report_numbers.py E14`.
 
 <a id="e15"></a>
@@ -324,7 +324,7 @@ sequential, medians of 5 whole runs after a warm-up):
 <a id="e16"></a>
 ## E16. Non-temporal stores
 
-- **How:** `prototypes/sym_nt.c` (working tree of 2026-11-24, after `e69692e`): the symmetrization writing $P$
+- **How:** `prototypes/sym_nt.c` (working tree of 2026-11-24, after `4042967`): the symmetrization writing $P$
   with non-temporal stores, then the attraction, 1–16 threads.
 - **Baseline:** normal stores.
 - **Result:** `coPapersDBLP`, 8 threads: symmetrization + attraction **57.6 → 36.6 ms**; with 1 thread slower on
@@ -405,7 +405,7 @@ sequential, medians of 5 whole runs after a warm-up):
 <a id="e22"></a>
 ## E22. Tiling of the exact sum
 
-- **Prototype** (`prototypes/direct_tiled.c`, built against `add706f`, 2026-11-27, OpenMP, all 38,547 points
+- **Prototype** (`prototypes/direct_tiled.c`, built against `6c13808`, 2026-11-27, OpenMP, all 38,547 points
   of `k49_norm_10NN`, 2 rounds): blocks of 64 rows (the chunk of work of one thread, not varied) × chunks of
   $C$ points. Medians, ms:
 
@@ -439,7 +439,7 @@ sequential, medians of 5 whole runs after a warm-up):
 <a id="e24"></a>
 ## E24. A function call per row
 
-- **How (2026-11-17):** `prototypes/attr_variants.c` (built against `5b39d53`) and the repository's attraction.
+- **How (2026-11-17):** `prototypes/attr_variants.c` (built against `0caa9af`) and the repository's attraction.
 - **Result:** with the code of one row as a function in another file (no inlining), the attraction was **6%**
   slower on `k49_norm_10NN` and **18%** on `com-Amazon` than with a `static inline` function in a header.
 - Recorded at the time: `NOTES.md` ("Λάθη του AI", 17/11).

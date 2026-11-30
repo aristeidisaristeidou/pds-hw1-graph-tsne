@@ -1,5 +1,5 @@
 /* sym_nt.c -- prototype, NOT part of the repository. Built against the
- * working tree of 2026-11-24 (after e69692e, OpenMP version uncommitted).
+ * working tree of 2026-11-24 (after 4042967, OpenMP version uncommitted).
  * Symmetrize with ordinary stores vs non-temporal stores (movnti: the line
  * is not read from memory before it is written, and not kept in the cache),
  * and the attraction right after it (it reads P), OpenMP dynamic,64.

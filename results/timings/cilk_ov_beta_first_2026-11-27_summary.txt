@@ -1,4 +1,4 @@
-Cilk -fuse -overlap, overlap forced at every p (TSNE_OVERLAP=always): old (beta inside branch A, commit cca3a48's
+Cilk -fuse -overlap, overlap forced at every p (TSNE_OVERLAP=always): old (beta inside branch A, commit 2c659b1's
 parent build) vs new (beta first); total ms, median of 4 rounds; ratio to -fuse (+/- beyond noise); rounds new < old
 k49_norm_10NN p4  fuse    15.62 | old    15.40 0.99. | new    15.12 0.97. | new<old 4/4
 k49_norm_10NN p6  fuse    11.88 | old    12.64 1.06. | new    12.09 1.02. | new<old 3/4

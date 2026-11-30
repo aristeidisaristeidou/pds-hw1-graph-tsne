@@ -12,13 +12,13 @@
 #   adaptive : m = 8 16 32 64 (χωρητικότητα φύλλου), D = 16 επίπεδα
 #
 # (Το results/timings/trees_seq_<graph>.csv βγήκε από παλιότερη έκδοση αυτού του
-# script, commit 93542cb: ένα walk ανά δέντρο, κάθε φάση επαναλαμβανόμενη στη σειρά.)
+# script, commit ada358c: ένα walk ανά δέντρο, κάθε φάση επαναλαμβανόμενη στη σειρά.)
 set -eu
 graph=${1:?usage: scripts/sweep_trees.sh <graph> [reps] [--prediction-written]}
 reps=${2:-5}
 
 # Το coPapersDBLP δεν έπρεπε να χρονομετρηθεί πριν προβλεφθούν οι χρόνοι του από τα
-# άλλα δύο (η εκφώνηση ζητά: πρόβλεψη, μετά μέτρηση). Η πρόβλεψη γράφτηκε (4f3e611).
+# άλλα δύο (η εκφώνηση ζητά: πρόβλεψη, μετά μέτρηση). Η πρόβλεψη γράφτηκε (8cc95a6).
 if [ "$graph" = coPapersDBLP ] && [ "${3:-}" != --prediction-written ]; then
   echo "coPapersDBLP: write the prediction in NOTES.md first, then add --prediction-written" >&2
   exit 1

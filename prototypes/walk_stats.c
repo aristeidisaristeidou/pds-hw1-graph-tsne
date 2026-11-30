@@ -1,4 +1,4 @@
-/* walk_stats.c -- prototype, NOT part of the repository. Built against 4f3e611.
+/* walk_stats.c -- prototype, NOT part of the repository. Built against 8cc95a6.
  * Per point, for the adaptive tree of the repository (m = 16, D = 16): far
  * cells taken as one body, points summed directly, quads visited. Also the
  * median distance |i - j| between neighbours in the numbering of the graph.
