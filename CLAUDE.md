@@ -147,10 +147,14 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
     revised every draft.» Δεν χωρούσε (Overfull \vbox 9.3pt στη σελ. 4)· στο report μπήκε η συντομότερη, με το ίδιο
     νόημα και 4 γραμμές όπως η αρχική: «… Claude Code (Anthropic) proposed alternatives, wrote the code, prototypes,
     scripts and plots from our agreed designs, and drafted this report; I decided its content and revised every
-    draft.» **Περιμένει το ΟΚ του χρήστη για τη συντομότερη πριν από το commit του report.**
+    draft.» Ο χρήστης έδωσε ΟΚ για τη συντομότερη· το ίδιο «from the designs we agreed on» και στο «How this was
+    made» του README.
+  - **Αρίθμηση σελίδων του report:** ο χρήστης είδε ότι κοβόταν. Αιτία: `footskip` 30pt (≈1,06 cm) > κάτω περιθώριο
+    1,0 cm, άρα ο αριθμός έπεφτε στην άκρη της σελίδας. Διόρθωση: `footskip=0.5cm` στο `geometry`· το κείμενο ίδιο
+    εικονοστοιχείο προς εικονοστοιχείο και στις 4 σελίδες (το `footskip` δεν μετράει στο ύψος του κειμένου).
   - Η γραμμή του slide 5: «from designs I approved» → «from designs we agreed on» (στο .pptx, στο `make_slides.py`, νέο
     `slides.pdf`).
-  - Ανοιχτό ακόμα: μένουν τα slides στο repo; (σήμερα μέσα· η εκφώνηση δεν το απαιτεί).
+  - Τα slides **μένουν** στο repo (απόφαση του χρήστη, 30/11).
 - Μετά: ξαναγράψιμο του email (βλ. «Στρατηγική του τέλους»), **ξεκίνημα το αργότερο ~20:00**. Ο χρήστης ρώτησε
   και του εξηγήθηκε: τα ~130 commits μένουν (δεν γίνονται ένα), αλλάζει μόνο το email· νέα commits μετά = κανονικό
   push· πριν από το ξαναγράψιμο οι αλλαγές του στο .pptx πρέπει να είναι σε commit (καθαρό working tree) και το
@@ -161,8 +165,8 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
 4. Μετά την παράδοση: προετοιμασία για την αξιολόγηση (1/12) και την τάξη· ολοκλήρωση του κοινού `CLAUDE.md`.
 
 **Ανοιχτά για τον χρήστη:**
-- Μένουν στο public repo: `CLAUDE.md`, `NOTES.md`, `report/numbers_inventory.md` (αποφάσεις 30/11).
-- Το ΟΚ για τη συντομότερη διατύπωση του AI στο report (βλ. παραπάνω).
+- Μένουν στο public repo: `CLAUDE.md`, `NOTES.md`, `report/numbers_inventory.md`, τα slides (αποφάσεις 30/11).
+  Η διατύπωση του AI στο report κλειδώθηκε (30/11).
 - Τα slides: σχόλια / διορθώσεις του χρήστη στο draft 1· οι τρεις επιλογές του Claude (βλ. Επόμενα, 1)· αν μένουν
   στο repo (σήμερα μέσα: `slides/slides.pptx`, `.pdf`, `make_slides.py`).
 

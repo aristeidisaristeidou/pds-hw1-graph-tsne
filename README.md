@@ -249,7 +249,7 @@ The other versions give the same results to the precision shown in
 I designed the program, took every decision and set every rule (grain, fusion, overlap, blocking, the
 measurement rule) after seeing measurements, and wrote the prediction for `coPapersDBLP` before measuring it.
 I used Claude Code (Anthropic) for several jobs:
-- writing the code from designs I approved point by point;
+- writing the code from the designs we agreed on;
 - writing the prototypes and the measurement and plotting scripts, and running the measurements;
 - proposing alternatives, with measurements;
 - drafting the report, which I revised, and the first version of the slides (`slides/make_slides.py`).

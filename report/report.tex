@@ -4,7 +4,7 @@
 \documentclass[9pt,a4paper]{extarticle}
 % 9pt (extsizes) και margins 1,0 cm: το χώρεμα στις 4 σελίδες (αποφάσεις του χρήστη, 29/11). Τα σχήματα
 % φτιάχνονται στο πλάτος αυτού του κειμένου (190 mm), άρα μπαίνουν χωρίς μεγέθυνση.
-\usepackage[a4paper,margin=1.0cm]{geometry}
+\usepackage[a4paper,margin=1.0cm,footskip=0.5cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
@@ -378,9 +378,9 @@ $p_{i|j}=1/d_j$ is computed directly, and for the others a cursor per row replac
 the symmetrization went from 72.7 to 4.0\,ms~\E{23}. 
 
 \section{Use of AI}\label{sec:ai}
-I used Claude Code (Anthropic) to write the code from designs that I approved point by point, for the prototypes,
-the measurement scripts and the plots, and to draft this report, which I revised. I took every design decision after
-seeing measurements. Its mistakes that I had to catch include recommending the binary-search symmetrization without
+I designed the program and took every decision after seeing measurements. Claude Code (Anthropic) proposed
+alternatives, wrote the code, prototypes, scripts and plots from our agreed designs, and drafted this report; I
+decided its content and revised every draft. Its mistakes that I had to catch include recommending the binary-search symmetrization without
 measuring it (the bug above), stating hypotheses as facts, and tuning rules on part of the data, which then failed
 on other graphs or thread counts. The full log is in \g{NOTES.md}.
 
