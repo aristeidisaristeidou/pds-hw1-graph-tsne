@@ -745,7 +745,7 @@ def slide5(prs, curves, cross):
           "1/d", {}), ("j", {"sub": True}), (" for uniform rows, a cursor per row otherwise.", {})]],
          size=13, name="Bug text")
     text(sh, 7.55, 6.42, 5.2, 0.5, [
-        "AI: Claude Code wrote the code from designs I approved; the binary search was its idea (NOTES.md)."],
+        "AI: Claude Code wrote the code from designs we agreed on; the binary search was its idea (NOTES.md)."],
          size=11, color=MUTED, name="Use of AI")
 
     data_ref(s, "Data: EXPERIMENTS.md E5, E7, E23")

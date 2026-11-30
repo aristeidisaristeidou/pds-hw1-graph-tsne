@@ -137,8 +137,20 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
   νούμερα του report (EXPERIMENTS.md «recorded at the time», π.χ. E10, E16, E27) και ~10 σχόλια του κώδικα
   παραπέμπουν εκεί· δεν έχει διευθύνσεις email ή κωδικούς (ελέγχθηκε και στο ιστορικό). Το να βγει μόνο από την
   τελευταία έκδοση δεν θα το έκρυβε (μένει στο ιστορικό)· για να μη φαίνεται θα έπρεπε να βγει από όλο το ιστορικό.
-- Αποφάσεις του χρήστη: `report/numbers_inventory.md` στο public repo;· **τα slides στο repo;**
-  (σήμερα είναι μέσα, `2ac8bd3`· η εκφώνηση δεν το απαιτεί)· η φράση για το AI στο report.
+- **Αποφάσεις του χρήστη (30/11 απόγευμα):**
+  - `report/numbers_inventory.md` **μένει**, με σημείωση στην αρχή του και στο README: έλεγχος του draft 3, οι γραμμές
+    αναφέρονται σε εκείνο, τελικές πηγές το EXPERIMENTS.md και το `report_numbers.py`.
+  - **Νέα διατύπωση για το AI στο report** (ο χρήστης φοβόταν ότι η παλιά δείχνει πως δεν έκανε τίποτα μόνος· σύσταση:
+    η δήλωση μένει, γιατί τη ζητά η εκφώνηση και το repo λέει ήδη το ίδιο, αλλά πιο ακριβής για τον ρόλο του).
+    Εγκρίθηκε: «I designed the program and took every decision after seeing measurements; Claude Code … proposed
+    alternatives and wrote … from the designs we agreed on. It also drafted this report: I decided what it says and
+    revised every draft.» Δεν χωρούσε (Overfull \vbox 9.3pt στη σελ. 4)· στο report μπήκε η συντομότερη, με το ίδιο
+    νόημα και 4 γραμμές όπως η αρχική: «… Claude Code (Anthropic) proposed alternatives, wrote the code, prototypes,
+    scripts and plots from our agreed designs, and drafted this report; I decided its content and revised every
+    draft.» **Περιμένει το ΟΚ του χρήστη για τη συντομότερη πριν από το commit του report.**
+  - Η γραμμή του slide 5: «from designs I approved» → «from designs we agreed on» (στο .pptx, στο `make_slides.py`, νέο
+    `slides.pdf`).
+  - Ανοιχτό ακόμα: μένουν τα slides στο repo; (σήμερα μέσα· η εκφώνηση δεν το απαιτεί).
 - Μετά: ξαναγράψιμο του email (βλ. «Στρατηγική του τέλους»), **ξεκίνημα το αργότερο ~20:00**. Ο χρήστης ρώτησε
   και του εξηγήθηκε: τα ~130 commits μένουν (δεν γίνονται ένα), αλλάζει μόνο το email· νέα commits μετά = κανονικό
   push· πριν από το ξαναγράψιμο οι αλλαγές του στο .pptx πρέπει να είναι σε commit (καθαρό working tree) και το
@@ -149,10 +161,8 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
 4. Μετά την παράδοση: προετοιμασία για την αξιολόγηση (1/12) και την τάξη· ολοκλήρωση του κοινού `CLAUDE.md`.
 
 **Ανοιχτά για τον χρήστη:**
-- Αν μένει στο public repo το `report/numbers_inventory.md` (ελληνικά). Το `CLAUDE.md` μένει (απόφαση 30/11)· το
-  `NOTES.md` μένει (το παραπέμπει το report).
-- Η διατύπωση της χρήσης του AI («to draft this report, which I revised»): ο χρήστης διάβασε όλο το report χωρίς
-  σχόλιο εκεί· να επιβεβαιωθεί στο τέλος.
+- Μένουν στο public repo: `CLAUDE.md`, `NOTES.md`, `report/numbers_inventory.md` (αποφάσεις 30/11).
+- Το ΟΚ για τη συντομότερη διατύπωση του AI στο report (βλ. παραπάνω).
 - Τα slides: σχόλια / διορθώσεις του χρήστη στο draft 1· οι τρεις επιλογές του Claude (βλ. Επόμενα, 1)· αν μένουν
   στο repo (σήμερα μέσα: `slides/slides.pptx`, `.pdf`, `make_slides.py`).
 
