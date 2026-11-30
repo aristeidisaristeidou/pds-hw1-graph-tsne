@@ -111,6 +111,14 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
    t-SNE· 2 δομές (6 φάσεις σε δύο κλάδους, quads, 71 → 21 ms)· 3 παραλληλισμός + διάγραμμα του overlap· 4 speedup
    ανά φάση με τα όρια του μηχανήματος + πίνακας συνόλων· 5 crossover, πρόβλεψη, bug, μία γραμμή για το AI.
    Σημειώσεις ~100 λέξεις ανά slide (~516 όλες: θέλει πρόβα με χρονόμετρο). Το robustness μόνο στις σημειώσεις.
+   **30/11 μεσημέρι: κρυφή εφεδρική 6η διαφάνεια** (ερώτηση του χρήστη «να βάλω και τους χρόνους ανά thread;»·
+   σύσταση: όχι στην ομιλία, γιατί η εκφώνηση λέει «5-slide», και ο χρόνος είναι οριακός· εφεδρική για τις ερωτήσεις).
+   Speedup ως προς seq gcc, για κάθε p (0–32), base και optimized, τα 3 εργαλεία, ένα γράφημα του PowerPoint ανά
+   γράφημα εισόδου, ίδιοι άξονες. Μόνο speedup (χρόνος + speedup = 36 γραμμές). Την πρόσθεσε το
+   `slides/add_backup.py` στο ΥΠΑΡΧΟΝ `.pptx` (αρνείται αν υπάρχει ήδη). `show="0"`: στην προβολή δεν φαίνεται,
+   «6» και Enter για να πάει εκεί. Το PDF του PowerPoint (`SaveAs 32`) **δεν** βάζει κρυφές διαφάνειες (5 σελίδες).
+   Οι διαφάνειες 1–5 ελέγχθηκαν ίδιες εικονοστοιχείο προς εικονοστοιχείο πριν και μετά. Το `slides.pdf` δεν
+   ξαναβγήκε (ίδιο περιεχόμενο).
    **Τρεις επιλογές του Claude που περιμένουν κρίση του χρήστη:** robustness μόνο στις σημειώσεις του 4· crossover με
    4 γραμμές (seq 1 thread + τα τρία εργαλεία στα 15) αντί για 7· οι μπάρες του 4 χωρίς CI (λόγοι διαμέσων, όπως ο
    Table 2).
@@ -238,7 +246,9 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
 
 **Από πού βγαίνει κάθε νούμερο του report:** `EXPERIMENTS.md` (ανά [E#]) και `python3 scripts/report_numbers.py`.
 **Των slides:** τα δύο γραφήματα και ο πίνακας του slide 4 από τα αρχεία (το `make_slides.py` τα διαβάζει)· τα
-νούμερα του κειμένου είναι του report, με τα [E#] στο κάτω μέρος κάθε slide.
+νούμερα του κειμένου είναι του report, με τα [E#] στο κάτω μέρος κάθε slide. Της εφεδρικής 6ης: όλα από το
+`threads_2026-11-28ci_summary.csv`, πάνω και στις 18 γραμμές· το `add_backup.py` τα τυπώνει: 3,0–3,7× στα 4 threads, +10
+έως +40% από τα 8 στα 15, στα 16 από −15% ως +0,8% ως προς τα 15, 2,0–6,0× στα 24 και 32 threads.
 
 **Email και GitHub (29/11).**
 - Το git του λάπτοπ γράφει global το noreply (`237007014+aristeidisaristeidou@users.noreply.github.com`), **και στο
@@ -1338,6 +1348,7 @@ make dump_stages + python3 scripts/compare_stages.py A B data/<γράφημα>  
 python3 scripts/plot_threads.py <summary.csv> figures | plot_crossover.py | plot_renumber.py   # γραφήματα
 # Slides: πρώτο draft από τα δεδομένα (ΜΟΝΟ αν ο χρήστης δεν έχει αλλάξει το .pptx με το χέρι)
 FORCE=1 ~/.venvs/slides/bin/python slides/make_slides.py
+~/.venvs/slides/bin/python slides/add_backup.py      # + κρυφή 6η (speedup ως προς p)· μετά από το make_slides.py
 # Εικόνες / PDF με το PowerPoint των Windows. render.ps1 (σε scratchpad· σβήνεται σε επανεκκίνηση):
 #   param([string]$in, [string]$out, [string]$pdf = "")
 #   $ppt = New-Object -ComObject PowerPoint.Application; $pres = $ppt.Presentations.Open($in, -1, 0, 0)
