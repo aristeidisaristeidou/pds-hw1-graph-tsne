@@ -285,6 +285,23 @@ PDS 2026, Homework 1 (ΑΠΘ). Υπολογισμός **ενός** gradient το
 - **Το «Block» ελέγχει μόνο το ΤΕΛΕΥΤΑΙΟ commit κάθε push**, άρα δεν θα σταματούσε τα 127 παλιά commits: το (β)
   της στρατηγικής χρειάζεται.
 
+**ΕΓΙΝΕ 30/11 ~15:00: ξαναγράψιμο του email και force push.**
+- Αντίγραφο: `../backup_before_email_rewrite_2026-11-30.bundle` (115 MB, `git bundle verify` ΟΚ), HEAD πριν: στο
+  `../backup_before_email_rewrite_2026-11-30.HEAD.txt`.
+- `git filter-repo --mailmap` (venv `~/.venvs/git-filter-repo`): 168 commits, ίδια trees, ημερομηνίες, ονόματα, σειρά·
+  128 hotmail + 1 gmail → noreply· ο committer του αρχικού commit μένει `noreply@github.com`· 3 κωδικοί μέσα σε
+  μηνύματα commits διορθώθηκαν από το εργαλείο.
+- Οι κωδικοί μέσα στα αρχεία: 45 κωδικοί, 114 θέσεις, 24 αρχεία, μόνο οι κωδικοί άλλαξαν (word diff)· τα
+  `omp_split_<κωδικός>_*.csv` μετονομάστηκαν (ίδια 100%)· το `report_numbers.py` δίνει ίδια νούμερα. Commit `3bb0086`.
+- `git push --force-with-lease`: το GitHub έχει 169 commits, όλα noreply και πιστωμένα στον λογαριασμό, 408 αρχεία.
+- **ΠΡΟΒΛΗΜΑ (περιμένει απόφαση του χρήστη):** το GitHub κρατά τα παλιά commits προσβάσιμα με τον κωδικό τους
+  (`e21d89e` → hotmail), και η σελίδα «Activity» του repo δείχνει τους παλιούς κωδικούς (το force push, τα push της
+  20–26/11, το `email-test`). Όταν γίνει public, το hotmail βρίσκεται από εκεί. Επιλογές: (Α) μένει έτσι· (Β) αίτημα
+  στο GitHub Support να σβήσει τα αντικείμενα που δεν φαίνονται (μέρες, χωρίς εγγύηση για το Activity)· (Γ) διαγραφή
+  του repo και νέο από το template με το ίδιο όνομα, και push του καθαρού ιστορικού (καθαρό, ίδιο URL, κρατά τη
+  σύνδεση με το template· χάνεται η καταγραφή των push του GitHub, π.χ. η ώρα push της πρόβλεψης· οι ημερομηνίες των
+  commits μένουν).
+
 **Στρατηγική του τέλους (με αυτή τη σειρά):**
 1. Report, slides, README, EXPERIMENTS / TECHNIQUES, πρωτότυπα στο repo.
 2. **Αντικατάσταση του email σε όλα τα commits** (hotmail ×127 και gmail ×1, το αρχικό `41976dd`) με το noreply.
