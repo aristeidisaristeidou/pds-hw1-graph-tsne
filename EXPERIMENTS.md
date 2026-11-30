@@ -178,6 +178,10 @@ Conventions:
   committed (`8cc95a6`, 2026-11-20 15:51:36) before `coPapersDBLP` was timed at all; then
   `./build/tsne_seq data/coPapersDBLP -tree adaptive -t 9` (code of `99ca7a8`, on AC power), medians of 9
   runs after a warm-up, committed at 15:53:43 (`b55abcd`).
+- **Independent record of the order:** on 2026-11-30 the commits were rewritten to change the e-mail address
+  (same content and dates, new ids). GitHub recorded the push of the prediction at 2026-11-20 13:51:36 UTC as
+  `4f3e611` (now `8cc95a6`), and of the measurement at 13:53:44 UTC as `bed880f` (now `b55abcd`), on the Activity
+  page of the repository.
 - **Result:** Table 3: predicted 691 ms, measured 583 ms (+19%), including 1.7 ms for the final sum. The
   "all weights equal" test reads 239 MB ([E8]) at about 0.5 ns per weight (16.4 ms); the attraction cost
   2.17 ns per nonzero in this measurement (66.1 ms / 30.5 M; with the final code 1.89, [E3]).
