@@ -26,7 +26,7 @@ There are four versions of the same computation: sequential, OpenMP, OpenCilk an
 
 ![t-SNE of k49_norm_10NN: the given Y0, and after 500 more iterations with our gradient](figures/embedding_k49_norm_10NN.png)
 
-*Optional part of the assignment: `k49_norm_10NN` coloured by its 49 classes. Left: the given $Y_0$. Right:
+*Optional part of the assignment: `k49_norm_10NN` colored by its 49 classes. Left: the given $Y_0$. Right:
 after 500 more t-SNE iterations with our gradient (`scripts/embed.c`).*
 
 ## Results at a glance
@@ -41,6 +41,9 @@ Median total time with 15 threads in optimized mode (ms), and the speedup over t
 | OpenCilk | 8.79 (6.4×) | 39.5 (6.9×) | 86.8 (6.3×) | 398 (6.0×) | 141 (6.5×) |
 | Pthreads | 6.98 (8.0×) | 38.7 (7.0×) | 84.4 (6.5×) | 366 (6.5×) | 148 (6.2×) |
 
+`synth1M_w` and `synth1M_u` are two synthetic graphs of a million nodes, the robustness test of the report:
+weighted, with 20 M nonzeros and no locality, and unweighted (`scripts/make_synthetic.py`).
+
 Errors against the reference results, the same in all versions except $F^{\mathrm{attr}}$ on `com-Amazon`, which
 is 4.3e-15 with clang (OpenCilk):
 
@@ -52,7 +55,7 @@ is 4.3e-15 with clang (OpenCilk):
 | $Z$: relative error | 5.0e-3 | 4.8e-3 | 3.6e-3 |
 
 On `k49_norm_10NN`, the exact $O(n^2)$ sum is faster than Barnes–Hut only below $n \approx 1{,}400$–$1{,}800$
-points. On all 38,547 points Barnes–Hut is 13× faster sequentially and 15× faster with 15 threads. The
+points. On all 38,547 points Barnes–Hut is 13× faster sequentially and 15× faster with 15 threads (Pthreads). The
 analysis (what limits each phase, 15 or 16 threads, the prediction for `coPapersDBLP`, a bug) is in the
 report.
 
@@ -67,12 +70,12 @@ report.
 | `src/pthreads/` | Pthreads version: the same files, `pool.c` / `pool.h` (our thread pool with teams, `par_for`), `grain.h`, `overlap.c`. |
 | `starter/` | The reader of the `.mat` files, from the course template. |
 | `data/` | The three graphs, their $Y_0$ and the reference results (`*.mat`, from the template). Synthetic graphs are generated here and are not in git. |
-| `scripts/` | Measurement sweeps (`sweep_*.sh`, `final_runs.sh`), summaries (`summarize_*.py`), plots (`plot_*.py`), checks (`check_outputs.py`, `agreement.py`), small C programs (`crossover.c`, `embed.c`, `calibrate.c`, `pool_bench.c`, `dump_stages.c`, `test_capped.c`) helpers (`envcheck.sh`, `ci.py`, `need_runs.py`, `make_synthetic.py`, `make_renumbered.py`), and `report_numbers.py`, which prints, from the files of the repository, every number of the report that no other script prints. Every script starts with a comment that says what it does and how to run it. |
-| `results/timings/` | Raw timings (`*.csv`, one row per process), logs and summaries. **The data of the report are the files `*_2026-11-28ci*`.** Older files are earlier studies, kept with the decisions they support. |
+| `scripts/` | Measurement sweeps (`sweep_*.sh`, `final_runs.sh`), summaries (`summarize_*.py`), plots (`plot_*.py`), checks (`make_outputs.sh`, `check_outputs.py`, `agreement.py`, `compare_stages.py`), small C programs (`crossover.c`, `embed.c`, `calibrate.c`, `pool_bench.c`, `dump_stages.c`, `test_capped.c`), helpers (`envcheck.sh`, `ci.py`, `need_runs.py`, `make_synthetic.py`, `make_renumbered.py`), one-off studies (`compare_layouts.py`, `bgload.py`, `priority_test.sh`), and `report_numbers.py`, which prints, from the files of the repository, every number of the report that no other script prints. Every script starts with a comment that says what it does and how to run it (in Greek, like all the comments in the code). |
+| `results/timings/` | Raw timings (`*.csv`, one row per process), logs and summaries. **The main measurement of the report (times, speedups, ablation, crossover) is in the files `*_2026-11-28ci*`.** The older files are earlier studies, kept with the decisions they support; those behind a number of the report are named in its EXPERIMENTS.md entry. |
 | `results/outputs/` | The saved $\beta$, $F^{\mathrm{attr}}$, $F^{\mathrm{rep}}$, $Z$ of the sequential version for the three graphs (`seq/`), and the agreement table of all versions (`agreement_2026-11-28ci.txt`). |
 | `results/profile/` | Per-thread profiles of the Pthreads version (`make pthreads_prof`). |
 | `results/embedding/` | The final $Y$ of the optional picture, for each graph. |
-| `figures/` | The figures of the report (`total.pdf`, `speedup_nolegend.pdf`, `phases_*.pdf`, `crossover.pdf`, …; `speedup.pdf` is the same speedup with its own legend), also in Greek (`*_el.pdf`), and the t-SNE pictures (`embedding_*.png`). |
+| `figures/` | The figures of the report (`total.pdf`, `speedup_nolegend.pdf`, `phases_*.pdf`, `crossover.pdf`, …; `speedup.pdf` is the same speedup with its own legend), also in Greek (`*_el.pdf`), and the t-SNE pictures (`embedding_*.png`). `mnist-*.png` are the pictures of ASSIGNMENT.md, from the course template. |
 | `prototypes/` | Throwaway programs that measured alternatives before a choice, with their printed results (`*.txt`, `*.csv`); copied from outside the repository (one small fix, noted there). Their own `README.md` says what each measured and against which commit it was built. |
 | `report/` | The report (`report.tex`, `report.pdf`), and `numbers_inventory.md`, a check of every number of the report against its data file (in Greek). |
 | `slides/` | The presentation: `slides.pptx` (PowerPoint, with speaker notes in Greek), `slides.pdf`, and `make_slides.py`, which built the first version from the data files (charts and table of slide 4, crossover chart of slide 5). It needs `python-pptx` (`pip install python-pptx`) and refuses to overwrite `slides.pptx` without `FORCE=1`, since the deck may have been edited by hand after that. `add_backup.py` adds a sixth, hidden slide to the existing deck, for questions only: speedup against the number of threads, base and optimized, on the three graphs. It is not part of the 5-slide talk and is not in `slides.pdf`. |
@@ -99,12 +102,13 @@ must have it (Intel since 2013, AMD since 2015).
 
 ```bash
 make                # all four versions: build/tsne_seq, build/tsne_openmp, build/tsne_cilk, build/tsne_pthreads
-make seq_clang      # the sequential version with clang: the baseline for the OpenCilk speedup
+make seq_clang      # the sequential version built with clang, OpenCilk's compiler
 make info           # the compilers and flags of each version
 ```
 
 All versions use the same flags: `-std=gnu11 -O3 -march=native -ffp-contract=fast -fopenmp-simd`, and
-`-ffast-math` only in `bisect.c` (a vectorized `exp`). Extra programs:
+`-ffast-math` only in `bisect.c` (a vectorized `exp`). `make seq_clang` separates the effect of the compiler
+from the parallelism: every speedup in the report is over the gcc version. Extra programs:
 
 | Target | Program |
 |---|---|
@@ -183,8 +187,9 @@ D=mine scripts/final_runs.sh                  # writes results/timings/*_mine* a
 - the crossover of the exact sum;
 - the agreement table.
 
-It then writes the summaries (`*_summary.txt`, `*_summary.csv`) and the figures. Every sweep can be resumed
-with `START=<round>`.
+It then writes the summaries (`*_summary.txt`, `*_summary.csv`) and the figures. The figures go into
+`figures/`, over ours, and the agreement step rewrites `results/outputs/`; `git checkout -- figures results/outputs`
+restores ours. Every sweep can be resumed with `START=<round>`.
 
 Measure on a quiet machine. Read the note on `scripts/envcheck.sh` below before you start a sweep.
 
@@ -203,7 +208,8 @@ Each check is there because the condition once spoiled our measurements:
 - the laptop went to sleep after the screen turned off.
 
 If a check fails, the sweep waits and checks again every 30 s, for up to an hour per graph (10 minutes in
-`sweep_crossover.sh`). After that it measures anyway and writes `env_ok=0` in the CSV. What this means on
+`sweep_crossover.sh`). After that it measures anyway. The threads and ablation sweeps then write `env_ok=0` in
+the CSV; the crossover sweep keeps only the failed checks in its log. What this means on
 your machine:
 - **On Linux without Windows** the script skips the checks.
 - **On another WSL2 machine** the checks run, and unless all five hold, every graph of every round waits for
@@ -246,13 +252,13 @@ I used Claude Code (Anthropic) for several jobs:
 - writing the code from designs I approved point by point;
 - writing the prototypes and the measurement and plotting scripts, and running the measurements;
 - proposing alternatives, with measurements;
-- drafting the report, which I revised.
+- drafting the report, which I revised, and the first version of the slides (`slides/make_slides.py`).
 
 [NOTES.md](NOTES.md) is the full journal. It includes the mistakes of the assistant that I had to catch,
 for example a recommendation made without measuring it, hypotheses stated as facts, and rules tuned on part
 of the data.
 
-## References
+## References (cited in the report)
 
 1. L. van der Maaten. Accelerating t-SNE using tree-based algorithms. *JMLR* 15:3221–3245, 2014.
 2. J. Barnes and P. Hut. A hierarchical $O(N \log N)$ force-calculation algorithm. *Nature* 324:446–449, 1986.
