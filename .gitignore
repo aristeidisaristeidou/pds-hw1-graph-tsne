@@ -7,6 +7,8 @@ build/
 # editor / OS
 .vscode/
 *.swp
+# το προσωρινό αρχείο κλειδώματος του Office (π.χ. slides/~$slides.pptx), όσο είναι ανοιχτό το αρχείο
+~$*
 
 # LaTeX intermediates
 report/*.aux
